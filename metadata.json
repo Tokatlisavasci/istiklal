@@ -1,0 +1,6 @@
+{
+  "name": "İstiklal 3D: Pera Açık Dünya",
+  "description": "İstanbul İstiklal Caddesi'nde geçen 3D açık dünya macera oyunu: görevler, tarihi dükkanlar, nostaljik tramvay ve dinamik şehir etkileşimleri.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
