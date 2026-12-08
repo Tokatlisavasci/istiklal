@@ -2,16 +2,12 @@ import { useRef, useState } from 'react';
 
 interface TouchJoystickProps {
   onMove: (dx: number, dz: number) => void;
-  onSprint: (active: boolean) => void;
-  onJump: () => void;
   onInteract: () => void;
   hasInteractPrompt: boolean;
 }
 
 export function TouchJoystick({
   onMove,
-  onSprint,
-  onJump,
   onInteract,
   hasInteractPrompt,
 }: TouchJoystickProps) {
@@ -73,7 +69,7 @@ export function TouchJoystick({
         />
       </div>
 
-      {/* Right Touch Action Buttons (>= 44px touch targets) */}
+      {/* Right Contextual Interact Action only (Sprint & Jump buttons removed; double-tap to jump) */}
       <div className="pointer-events-auto flex items-center gap-2.5">
         {hasInteractPrompt && (
           <button
@@ -82,31 +78,11 @@ export function TouchJoystick({
               e.currentTarget.blur();
               onInteract();
             }}
-            className="flex h-12 min-w-[84px] items-center justify-center rounded-lg border border-[#f5d284]/70 bg-[#d99b38] px-3.5 text-xs font-bold text-[#140e09] shadow-lg active:scale-95"
+            className="flex h-12 min-w-[92px] items-center justify-center rounded-lg border border-[#f5d284]/70 bg-[#d99b38] px-4 text-xs font-bold text-[#140e09] shadow-lg active:scale-95"
           >
             Etkileşim
           </button>
         )}
-        <button
-          type="button"
-          onPointerDown={() => onSprint(true)}
-          onPointerUp={() => onSprint(false)}
-          onPointerLeave={() => onSprint(false)}
-          onPointerCancel={() => onSprint(false)}
-          className="flex h-12 min-w-[60px] items-center justify-center rounded-lg border border-[#c89d54]/45 bg-[#1a130f]/80 px-3 text-xs font-semibold text-[#f3d498] shadow-md active:scale-95"
-        >
-          Koş
-        </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onJump();
-          }}
-          className="flex h-12 min-w-[64px] items-center justify-center rounded-lg border border-[#c89d54]/45 bg-[#1a130f]/80 px-3 text-xs font-semibold text-[#f3d498] shadow-md active:scale-95"
-        >
-          Zıpla
-        </button>
       </div>
     </div>
   );

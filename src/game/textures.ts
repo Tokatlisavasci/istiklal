@@ -18,9 +18,67 @@ export interface ProceduralTextureSet {
   woodCrateMap: THREE.CanvasTexture;
   galataStoneMap: THREE.CanvasTexture;
   galataBump: THREE.CanvasTexture;
+  iznikTileMap: THREE.CanvasTexture;
+  foliageLeafMap: THREE.CanvasTexture;
+  shopSignMaps: Record<string, THREE.CanvasTexture>;
   contactShadowMap: THREE.CanvasTexture;
   lampHaloMap: THREE.CanvasTexture;
   dispose: () => void;
+}
+
+export function createShopSignTexture(
+  title: string,
+  subtitle: string,
+  accentHex: string,
+  anisotropy: number,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, 128);
+  bgGrad.addColorStop(0, '#1d140e');
+  bgGrad.addColorStop(1, '#100a07');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, 512, 128);
+
+  // Inner accent strip & double brass frame
+  ctx.strokeStyle = '#d4a348';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(5, 5, 502, 118);
+
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(13, 13, 486, 102);
+
+  // Corner brass rivets
+  ctx.fillStyle = '#f3d498';
+  for (const [rx, ry] of [
+    [22, 22],
+    [490, 22],
+    [22, 106],
+    [490, 106],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(rx, ry, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f8ead0';
+  ctx.font = 'bold 34px Georgia, serif';
+  ctx.fillText(title.toUpperCase(), 256, 52, 464);
+
+  ctx.fillStyle = '#e5b357';
+  ctx.font = '600 18px sans-serif';
+  ctx.fillText(subtitle, 256, 92, 464);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.max(1, Math.min(8, anisotropy));
+  return tex;
 }
 
 export function createProceduralTextures(
@@ -665,6 +723,102 @@ export function createProceduralTextures(
   const lampHaloMap = new THREE.CanvasTexture(haloCanvas);
   lampHaloMap.colorSpace = THREE.SRGBColorSpace;
 
+  // 8. İznik / Beyoğlu Ceramic Tile Apron Texture
+  const iznikCanvas = document.createElement('canvas');
+  iznikCanvas.width = 256;
+  iznikCanvas.height = 128;
+  const iCtx = iznikCanvas.getContext('2d')!;
+  iCtx.fillStyle = '#f2ebe0';
+  iCtx.fillRect(0, 0, 256, 128);
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 8; col++) {
+      const tx = col * 32;
+      const ty = row * 32;
+      iCtx.strokeStyle = '#1b4965';
+      iCtx.lineWidth = 2;
+      iCtx.strokeRect(tx + 1, ty + 1, 30, 30);
+      iCtx.fillStyle = (row + col) % 2 === 0 ? '#0e7490' : '#1d4ed8';
+      iCtx.beginPath();
+      iCtx.moveTo(tx + 16, ty + 5);
+      iCtx.lineTo(tx + 27, ty + 16);
+      iCtx.lineTo(tx + 16, ty + 27);
+      iCtx.lineTo(tx + 5, ty + 16);
+      iCtx.closePath();
+      iCtx.fill();
+      iCtx.fillStyle = '#e11d48';
+      iCtx.beginPath();
+      iCtx.arc(tx + 16, ty + 16, 3.5, 0, Math.PI * 2);
+      iCtx.fill();
+    }
+  }
+  const iznikTileMap = new THREE.CanvasTexture(iznikCanvas);
+  iznikTileMap.colorSpace = THREE.SRGBColorSpace;
+  iznikTileMap.anisotropy = anisotropy;
+
+  // 9. Botanical Çınar (Plane Tree) Dappled Leaf Cluster Texture
+  const leafCanvas = document.createElement('canvas');
+  leafCanvas.width = 256;
+  leafCanvas.height = 256;
+  const lCtx = leafCanvas.getContext('2d')!;
+  lCtx.fillStyle = '#335931';
+  lCtx.fillRect(0, 0, 256, 256);
+  const leafShades = ['#234424', '#396935', '#4c7b3b', '#5f8b42', '#2c532c'];
+  for (let i = 0; i < 240; i++) {
+    const lx = rand() * 256;
+    const ly = rand() * 256;
+    const lr = 7 + rand() * 14;
+    lCtx.fillStyle = leafShades[Math.floor(rand() * leafShades.length)];
+    lCtx.beginPath();
+    lCtx.ellipse(lx, ly, lr, lr * 0.65, rand() * Math.PI, 0, Math.PI * 2);
+    lCtx.fill();
+  }
+  const foliageLeafMap = new THREE.CanvasTexture(leafCanvas);
+  foliageLeafMap.wrapS = THREE.RepeatWrapping;
+  foliageLeafMap.wrapT = THREE.RepeatWrapping;
+  foliageLeafMap.repeat.set(2, 2);
+  foliageLeafMap.colorSpace = THREE.SRGBColorSpace;
+  foliageLeafMap.anisotropy = anisotropy;
+
+  // Shop nameplates generated per venue in buildIstiklalEnvironment or via registry
+  const shopSignMaps: Record<string, THREE.CanvasTexture> = {
+    simitci: createShopSignTexture(
+      'Taksim Simitçisi',
+      'Sıcak Fırın & Çay Ocağı',
+      '#d97706',
+      anisotropy,
+    ),
+    kestaneci: createShopSignTexture(
+      'Beyoğlu Kestanecisi',
+      'Közde Kestane & Süt Mısır',
+      '#b91c1c',
+      anisotropy,
+    ),
+    kahveci: createShopSignTexture(
+      'Mandabatmaz Kahvecisi',
+      'Közde Türk Kahvesi',
+      '#92400e',
+      anisotropy,
+    ),
+    plakci: createShopSignTexture(
+      'Beyoğlu Plak & Antik',
+      'Nadir 45likler & Antika',
+      '#be123c',
+      anisotropy,
+    ),
+    kitapci: createShopSignTexture(
+      'Pera Sahaf & Kitabevi',
+      'Eski Baskılar & Haritalar',
+      '#1d4ed8',
+      anisotropy,
+    ),
+    lokumcu: createShopSignTexture(
+      'Asmalı Lokum & Tatlı',
+      'Fıstıklı Lokum & Şerbet',
+      '#059669',
+      anisotropy,
+    ),
+  };
+
   return {
     cobbleMap,
     cobbleRoughnessMap,
@@ -683,6 +837,9 @@ export function createProceduralTextures(
     woodCrateMap,
     galataStoneMap,
     galataBump,
+    iznikTileMap,
+    foliageLeafMap,
+    shopSignMaps,
     contactShadowMap,
     lampHaloMap,
     dispose: () => {
@@ -703,6 +860,9 @@ export function createProceduralTextures(
       woodCrateMap.dispose();
       galataStoneMap.dispose();
       galataBump.dispose();
+      iznikTileMap.dispose();
+      foliageLeafMap.dispose();
+      Object.values(shopSignMaps).forEach((t) => t.dispose());
       contactShadowMap.dispose();
       lampHaloMap.dispose();
     },

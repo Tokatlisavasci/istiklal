@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   BUILDING_COLLIDERS,
   MISSIONS,
+  NPC_CHATTER_LINES,
   SHOPS,
   WORLD_BOUNDS,
   applyHeatDecay,
@@ -11,6 +12,7 @@ import {
   createInitialResources,
   createInitialTram,
   getIstiklalDistrict,
+  getNpcChatterLine,
   isInsideSafePassage,
   purchaseShopItem,
   updateTramState,
@@ -119,4 +121,12 @@ test('safe passages accelerate wanted heat cooldown and district names match coo
   assert.equal(getIstiklalDistrict(-55), 'Çiçek Pasajı & Balık Pazarı');
   assert.equal(getIstiklalDistrict(0), 'Galatasaray Meydanı');
   assert.equal(getIstiklalDistrict(246), 'Galata Kulesi Meydanı');
+
+  assert.ok(NPC_CHATTER_LINES.length >= 10);
+  const chat = getNpcChatterLine(NPC_CHATTER_LINES.length + 2);
+  assert.equal(chat.speaker, NPC_CHATTER_LINES[2].speaker);
+  assert.ok(chat.text.length > 5);
+  for (const s of SHOPS) {
+    assert.ok(s.name.length > 3 && s.subtitle.length > 3);
+  }
 });

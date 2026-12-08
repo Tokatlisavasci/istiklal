@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { IstiklalAudio } from './audio';
+import { HeroFbxRig, loadHeroFbxModel } from './heroLoader';
 import {
+  CatEntity,
   CharacterRig,
   CrateEntity,
   NpcEntity,
   PigeonEntity,
+  SeagullEntity,
   TramRig,
   buildCharacterRig,
   buildIstiklalEnvironment,
@@ -29,6 +32,7 @@ import {
   createInitialResources,
   createInitialTram,
   getIstiklalDistrict,
+  getNpcChatterLine,
   isInsideSafePassage,
   purchaseShopItem,
   updateTramState,
@@ -84,15 +88,20 @@ export class IstiklalEngine {
   private trauma = 0;
   private toastMessage: string | null = null;
   private toastTimer = 0;
+  private npcSpeech: { speaker: string; text: string } | null = null;
+  private npcSpeechTimer = 0;
+  private npcChatGlobalCooldown = 0;
 
   // World entities
   private playerRig!: CharacterRig;
+  private heroFbxRig: HeroFbxRig | null = null;
   private playerX = -3.2;
   private playerY = 0;
   private playerVy = 0;
   private playerZ = -204;
   private playerYaw = 0; // 0 = facing +Z (south toward Galatasaray & Galata Tower)
   private playerWalkPhase = 0;
+  private playerMoveBlend = 0;
   private playerSquashX = 1;
   private playerSquashY = 1;
   private stepSoundAccum = 0;
@@ -108,6 +117,8 @@ export class IstiklalEngine {
 
   private crates: CrateEntity[] = [];
   private pigeons: PigeonEntity[] = [];
+  private cats: CatEntity[] = [];
+  private seagulls: SeagullEntity[] = [];
   private npcs: NpcEntity[] = [];
   private missionBeacon!: THREE.Group;
 
@@ -126,11 +137,16 @@ export class IstiklalEngine {
   private keysHeld = new Set<string>();
   private touchMoveX = 0;
   private touchMoveZ = 0;
-  private touchSprint = false;
   private interactQueued = false;
   private lookPointerId: number | null = null;
   private lookLastX = 0;
   private lookLastY = 0;
+  private tapStartX = 0;
+  private tapStartY = 0;
+  private tapMoved = false;
+  private lastTapTime = 0;
+  private lastTapX = 0;
+  private lastTapY = 0;
 
   // Camera state
   private cameraYaw = 0;
@@ -301,13 +317,15 @@ export class IstiklalEngine {
     );
     this.crates = envResult.crates;
     this.pigeons = envResult.pigeons;
+    this.cats = envResult.cats;
+    this.seagulls = envResult.seagulls;
     this.missionBeacon = envResult.missionBeacon;
 
     // Build Nostalgic Tram
     this.tramRig = buildNostalgicTram(this.textures);
     this.scene.add(this.tramRig.group);
 
-    // Build Protagonist (sculpted coat, mustard-gold scarf & leather satchel)
+    // Build Protagonist (procedural fallback immediately + async textured rigged Aj.fbx)
     this.playerRig = buildCharacterRig({
       coatColor: 0x29384d,
       pantsColor: 0x1e2024,
@@ -319,7 +337,31 @@ export class IstiklalEngine {
     });
     this.scene.add(this.playerRig.group);
 
-    // Build lively İstiklal crowd (36 strolling pedestrians, 14 seated cafe/bench NPCs, courier & rivals)
+    document.body.dataset.heroModel = 'loading';
+    void loadHeroFbxModel({
+      url: '/models/Aj.fbx',
+      contactShadowMap: this.textures.contactShadowMap,
+      maxAnisotropy: this.renderer.capabilities.getMaxAnisotropy(),
+      isSoftwareGl: this.isSoftwareGl,
+    })
+      .then((heroRig) => {
+        if (this.disposed) {
+          heroRig.dispose();
+          return;
+        }
+        this.heroFbxRig = heroRig;
+        this.playerRig.group.visible = false;
+        heroRig.group.position.copy(this.playerRig.group.position);
+        heroRig.group.rotation.y = this.playerYaw;
+        this.scene.add(heroRig.group);
+        document.body.dataset.heroModel = 'fbx';
+      })
+      .catch((err) => {
+        console.warn('Hero FBX load fallback to procedural rig:', err);
+        document.body.dataset.heroModel = 'procedural';
+      });
+
+    // Build lively İstiklal crowd (64 strolling pedestrians, 16 seated cafe/bench NPCs, courier & rivals)
     this.spawnNpcs();
 
     // Build Pooled Particle Ring Buffer
@@ -383,8 +425,8 @@ export class IstiklalEngine {
     ];
     const hairStyles: ('short' | 'parted' | 'bun')[] = ['short', 'parted', 'bun'];
 
-    // 36 Diverse Strolling İstiklal Pedestrians from Taksim (-220) to Galata Meydanı (+252)
-    for (let i = 0; i < 36; i++) {
+    // 64 Diverse Strolling İstiklal Pedestrians from Taksim (-222) to Galata Meydanı (+258)
+    for (let i = 0; i < 64; i++) {
       const rig = buildCharacterRig({
         coatColor: pedPalette[i % pedPalette.length],
         pantsColor: i % 3 === 0 ? 0x232326 : i % 3 === 1 ? 0x1e293b : 0x332b24,
@@ -401,8 +443,9 @@ export class IstiklalEngine {
         contactShadowMap: this.textures.contactShadowMap,
       });
       const side = i % 2 === 0 ? -1 : 1;
-      const x = side * (3.6 + (i % 4) * 1.35);
-      const z = -218 + i * 13.4;
+      const lane = i % 5 === 0 ? 2.1 : 3.4 + (i % 4) * 1.25;
+      const x = side * lane;
+      const z = -222 + i * 7.45;
       rig.group.position.set(x, 0, z);
       this.scene.add(rig.group);
       this.npcs.push({
@@ -418,11 +461,12 @@ export class IstiklalEngine {
         patrolDir: side > 0 ? 1 : -1,
         windupTimer: 0,
         attackCooldown: 0,
+        chatCooldown: 0,
         active: true,
       });
     }
 
-    // 14 Seated NPCs on İstiklal Benches & Galata Kulesi Meydanı Bistro Cafés
+    // 16 Seated NPCs on İstiklal Benches & Galata Kulesi Meydanı Bistro Cafés
     const benchSitters: [number, number, number][] = [
       [-8.75, -208, Math.PI / 2],
       [8.75, -192, -Math.PI / 2],
@@ -433,7 +477,9 @@ export class IstiklalEngine {
       [-8.75, -14, Math.PI / 2],
       [8.75, 14, -Math.PI / 2],
       [-8.75, 54, Math.PI / 2],
+      [8.75, 86, -Math.PI / 2],
       [-8.75, 126, Math.PI / 2],
+      [8.75, 134, -Math.PI / 2],
       [8.75, 198, -Math.PI / 2],
       [-14.9, 246, Math.PI / 2],
       [-13.5, 252, -Math.PI / 2],
@@ -457,7 +503,7 @@ export class IstiklalEngine {
       rig.group.rotation.y = syaw;
       this.scene.add(rig.group);
       this.npcs.push({
-        id: 50 + idx,
+        id: 70 + idx,
         role: 'seated',
         rig,
         x: sx,
@@ -469,6 +515,7 @@ export class IstiklalEngine {
         patrolDir: 1,
         windupTimer: 0,
         attackCooldown: 0,
+        chatCooldown: 0,
         active: true,
       });
     });
@@ -497,6 +544,7 @@ export class IstiklalEngine {
       patrolDir: 1,
       windupTimer: 0,
       attackCooldown: 0,
+      chatCooldown: 999,
       active: false,
     });
 
@@ -530,6 +578,7 @@ export class IstiklalEngine {
         patrolDir: idx % 2 === 0 ? 1 : -1,
         windupTimer: 0,
         attackCooldown: 0,
+        chatCooldown: 999,
         active: true,
       });
     });
@@ -543,6 +592,9 @@ export class IstiklalEngine {
     this.trauma = 0;
     this.toastMessage = null;
     this.toastTimer = 0;
+    this.npcSpeech = null;
+    this.npcSpeechTimer = 0;
+    this.npcChatGlobalCooldown = 0;
 
     this.playerX = -3.2;
     this.playerY = 0;
@@ -703,10 +755,6 @@ export class IstiklalEngine {
   public setTouchJoystick(dx: number, dz: number): void {
     this.touchMoveX = Math.max(-1, Math.min(1, dx));
     this.touchMoveZ = Math.max(-1, Math.min(1, dz));
-  }
-
-  public setTouchSprint(active: boolean): void {
-    this.touchSprint = active;
   }
 
   public triggerAction(kind: 'interact' | 'jump'): void {
@@ -1027,6 +1075,11 @@ export class IstiklalEngine {
       this.toastTimer = Math.max(0, this.toastTimer - dt);
       if (this.toastTimer === 0) this.toastMessage = null;
     }
+    if (this.npcSpeechTimer > 0) {
+      this.npcSpeechTimer = Math.max(0, this.npcSpeechTimer - dt);
+      if (this.npcSpeechTimer === 0) this.npcSpeech = null;
+    }
+    this.npcChatGlobalCooldown = Math.max(0, this.npcChatGlobalCooldown - dt);
 
     // Update Nostalgic Tram in both title and playing states
     const prevSpeed = this.tramState.speed;
@@ -1048,9 +1101,11 @@ export class IstiklalEngine {
     }
     this.tramBellCooldown = Math.max(0, this.tramBellCooldown - dt);
 
-    // Update Strolling & Seated NPCs + Courier + Rivals + Pigeons
+    // Update Strolling & Seated NPCs + Courier + Rivals + Pigeons + Street Cats + Soaring Seagulls
     this.updateNpcs(dt);
     this.updatePigeons(dt);
+    this.updateCats(dt);
+    this.updateSeagulls(dt);
 
     // Update Spatial Istanbul Ambient Soundscape
     this.audio.updateAmbience(dt, {
@@ -1156,23 +1211,13 @@ export class IstiklalEngine {
       const worldDirX = rightX * moveX + forwardX * moveZ;
       const worldDirZ = rightZ * moveX + forwardZ * moveZ;
 
-      const wantsSprint =
-        this.keysHeld.has('ShiftLeft') ||
-        this.keysHeld.has('ShiftRight') ||
-        this.touchSprint;
       const isMoving = mag > 0.08;
-      const canSprint = wantsSprint && isMoving && this.resources.stamina > 2;
+      this.resources.stamina = Math.min(
+        this.resources.maxStamina,
+        this.resources.stamina + 11 * dt,
+      );
 
-      if (canSprint) {
-        this.resources.stamina = Math.max(0, this.resources.stamina - 22 * dt);
-      } else {
-        this.resources.stamina = Math.min(
-          this.resources.maxStamina,
-          this.resources.stamina + 14 * dt,
-        );
-      }
-
-      const baseSpeed = canSprint ? 10.6 : 6.4;
+      const baseSpeed = 6.9;
       const boostMul = this.resources.speedBoostTimer > 0 ? 1.3 : 1.0;
       const speed = baseSpeed * boostMul;
 
@@ -1200,26 +1245,18 @@ export class IstiklalEngine {
         this.stepSoundAccum += traveled;
         if (this.stepSoundAccum >= 2.2 && this.playerY <= 0.05) {
           this.stepSoundAccum = 0;
-          this.audio.playFootstep(canSprint);
-          if (canSprint) {
-            this.spawnParticleBurst(
-              this.playerX,
-              0.08,
-              this.playerZ,
-              0xb8a894,
-              2,
-            );
-          }
+          this.audio.playFootstep(false);
         }
       } else {
         this.playerWalkPhase *= Math.exp(-8 * dt);
       }
 
-      // Jump & Gravity
+      // Jump & Gravity (Double-Tap/Double-Click triggers jumpBufferTimer)
       if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
         this.jumpBufferTimer = 0;
         this.coyoteTimer = 0;
-        this.playerVy = 7.4;
+        this.resources.stamina = Math.max(0, this.resources.stamina - 8);
+        this.playerVy = 7.6;
         this.playerSquashX = 0.85;
         this.playerSquashY = 1.18;
         this.audio.playJump();
@@ -1254,29 +1291,61 @@ export class IstiklalEngine {
     // Update Crates (kick & slide physics)
     this.updateCrates(dt);
 
-    // Animate Player Rig (articulated gait + subtle hip bob + torso counter-twist)
+    // Animate Player Rig (Aj.fbx skeleton gait or procedural fallback)
     this.playerSquashX = THREE.MathUtils.damp(this.playerSquashX, 1, 12, dt);
     this.playerSquashY = THREE.MathUtils.damp(this.playerSquashY, 1, 12, dt);
-
-    const walkBob = Math.abs(Math.sin(this.playerWalkPhase)) * 0.045;
-    this.playerRig.group.position.set(
-      this.playerX,
-      this.playerY + (this.playerY <= 0.02 ? walkBob : 0),
-      this.playerZ,
+    const movingHoriz =
+      !this.onTram &&
+      (Math.abs(this.touchMoveX) > 0.08 ||
+        Math.abs(this.touchMoveZ) > 0.08 ||
+        this.keysHeld.has('KeyW') ||
+        this.keysHeld.has('KeyA') ||
+        this.keysHeld.has('KeyS') ||
+        this.keysHeld.has('KeyD') ||
+        this.keysHeld.has('ArrowUp') ||
+        this.keysHeld.has('ArrowDown') ||
+        this.keysHeld.has('ArrowLeft') ||
+        this.keysHeld.has('ArrowRight'));
+    this.playerMoveBlend = THREE.MathUtils.damp(
+      this.playerMoveBlend,
+      movingHoriz ? 1 : 0,
+      10,
+      dt,
     );
-    this.playerRig.group.rotation.y = this.playerYaw;
-    this.playerRig.bodyGroup.scale.set(
-      this.playerSquashX,
-      this.playerSquashY,
-      this.playerSquashX,
-    );
 
-    const swing = Math.sin(this.playerWalkPhase) * 0.65;
-    this.playerRig.bodyGroup.rotation.y = -Math.sin(this.playerWalkPhase) * 0.055;
-    this.playerRig.leftLeg.rotation.x = swing;
-    this.playerRig.rightLeg.rotation.x = -swing;
-    this.playerRig.leftArm.rotation.x = -swing * 0.78;
-    this.playerRig.rightArm.rotation.x = swing * 0.78;
+    const walkBob =
+      Math.abs(Math.sin(this.playerWalkPhase)) * 0.042 * this.playerMoveBlend;
+    const renderY = this.playerY + (this.playerY <= 0.02 ? walkBob : 0);
+
+    if (this.heroFbxRig) {
+      this.heroFbxRig.group.position.set(this.playerX, renderY, this.playerZ);
+      this.heroFbxRig.group.rotation.y = this.playerYaw;
+      this.heroFbxRig.shadowDisc.position.y = -renderY + 0.02;
+      this.heroFbxRig.updatePose({
+        walkPhase: this.playerWalkPhase,
+        moveBlend: this.playerMoveBlend,
+        airborne: this.playerY > 0.08 && !this.onTram,
+        timeSeconds: this.elapsedSeconds,
+        squashX: this.playerSquashX,
+        squashY: this.playerSquashY,
+      });
+    } else {
+      this.playerRig.group.position.set(this.playerX, renderY, this.playerZ);
+      this.playerRig.group.rotation.y = this.playerYaw;
+      this.playerRig.bodyGroup.scale.set(
+        this.playerSquashX,
+        this.playerSquashY,
+        this.playerSquashX,
+      );
+
+      const swing = Math.sin(this.playerWalkPhase) * 0.65 * this.playerMoveBlend;
+      this.playerRig.bodyGroup.rotation.y =
+        -Math.sin(this.playerWalkPhase) * 0.055 * this.playerMoveBlend;
+      this.playerRig.leftLeg.rotation.x = swing;
+      this.playerRig.rightLeg.rotation.x = -swing;
+      this.playerRig.leftArm.rotation.x = -swing * 0.78;
+      this.playerRig.rightArm.rotation.x = swing * 0.78;
+    }
 
     // 360° Free-Look Orbit Camera + Street Wall Safety Clamp + Trauma Shake
     const inGalataPlaza = this.playerZ > 220;
@@ -1395,25 +1464,48 @@ export class IstiklalEngine {
 
     for (const npc of this.npcs) {
       if (!npc.active) continue;
+      npc.chatCooldown = Math.max(0, npc.chatCooldown - dt);
+
+      const distToPlayer = Math.hypot(
+        npc.x - this.playerX,
+        npc.z - this.playerZ,
+      );
+
+      // Proximity street chatter when passing pedestrians or seated patrons
+      if (
+        this.phase === 'playing' &&
+        (npc.role === 'pedestrian' || npc.role === 'seated') &&
+        distToPlayer < 2.65 &&
+        npc.chatCooldown <= 0 &&
+        this.npcChatGlobalCooldown <= 0
+      ) {
+        npc.chatCooldown = 14;
+        this.npcChatGlobalCooldown = 3.8;
+        this.npcSpeech = getNpcChatterLine(
+          npc.id + Math.floor(this.elapsedSeconds),
+        );
+        this.npcSpeechTimer = 3.2;
+        this.audio.playNpcMurmur();
+      }
 
       if (npc.role === 'seated') {
         npc.walkPhase += dt * 1.4;
-        npc.rig.head.rotation.y = Math.sin(npc.walkPhase * 0.7) * 0.18;
+        npc.rig.head.rotation.y =
+          distToPlayer < 3.5
+            ? Math.sin(npc.walkPhase) * 0.32
+            : Math.sin(npc.walkPhase * 0.7) * 0.18;
         continue;
       }
 
       if (npc.role === 'pedestrian') {
-        const speed = 1.45 + (npc.id % 4) * 0.2;
+        const speed = 1.35 + (npc.id % 5) * 0.18;
         npc.z += npc.patrolDir * speed * dt;
         if (npc.z > 256) npc.patrolDir = -1;
-        if (npc.z < -222) npc.patrolDir = 1;
+        if (npc.z < -224) npc.patrolDir = 1;
         npc.yaw = npc.patrolDir > 0 ? 0 : Math.PI;
         npc.walkPhase += speed * dt * 2.2;
+        npc.rig.head.rotation.y = distToPlayer < 3.4 ? 0.25 : 0;
       } else if (npc.role === 'courier') {
-        const distToPlayer = Math.hypot(
-          npc.x - this.playerX,
-          npc.z - this.playerZ,
-        );
         const speed = distToPlayer < 18 ? 6.2 : 3.4;
         if (npc.z < 212) {
           npc.z += speed * dt;
@@ -1427,7 +1519,7 @@ export class IstiklalEngine {
         npc.attackCooldown = Math.max(0, npc.attackCooldown - dt);
         const dx = this.playerX - npc.x;
         const dz = this.playerZ - npc.z;
-        const dist = Math.hypot(dx, dz);
+        const dist = distToPlayer;
 
         const shouldChase =
           this.phase === 'playing' &&
@@ -1532,6 +1624,60 @@ export class IstiklalEngine {
     }
   }
 
+  private updateCats(dt: number): void {
+    for (const cat of this.cats) {
+      cat.meowCooldown = Math.max(0, cat.meowCooldown - dt);
+      const dist = Math.hypot(cat.x - this.playerX, cat.z - this.playerZ);
+      if (this.phase === 'playing' && dist < 2.2 && cat.meowCooldown <= 0) {
+        cat.meowCooldown = 9;
+        this.audio.playCatMeow();
+      }
+
+      if (cat.mode === 'strolling') {
+        cat.walkPhase += dt * 3.4;
+        const offset = Math.sin(cat.walkPhase * 0.35) * (cat.patrolSpan * 0.5);
+        const vel = Math.cos(cat.walkPhase * 0.35);
+        cat.z = cat.baseZ + offset;
+        cat.yaw = vel >= 0 ? 0 : Math.PI;
+        cat.group.position.set(cat.x, 0.04, cat.z);
+        cat.group.rotation.y = cat.yaw;
+        const legSwing = Math.sin(cat.walkPhase * 2.2) * 0.45;
+        cat.legs[0].rotation.x = legSwing;
+        cat.legs[1].rotation.x = -legSwing;
+        cat.legs[2].rotation.x = -legSwing;
+        cat.legs[3].rotation.x = legSwing;
+        cat.tail.rotation.z = Math.sin(cat.walkPhase * 1.4) * 0.28;
+      } else {
+        cat.walkPhase += dt * 2.1;
+        cat.tail.rotation.z = Math.sin(cat.walkPhase) * 0.35;
+        cat.head.rotation.y = dist < 3.5 ? Math.sin(cat.walkPhase * 0.8) * 0.35 : Math.sin(cat.walkPhase * 0.4) * 0.14;
+      }
+    }
+  }
+
+  private updateSeagulls(dt: number): void {
+    for (const g of this.seagulls) {
+      g.angle += g.angularSpeed * dt;
+      g.flapPhase += dt * 5.2;
+      const nx = g.centerX + Math.cos(g.angle) * g.radiusX;
+      const nz = g.centerZ + Math.sin(g.angle) * g.radiusZ;
+      const ny = g.altitude + Math.sin(g.angle * 2.0) * 1.3;
+
+      const tangentX = -Math.sin(g.angle) * g.radiusX * g.angularSpeed;
+      const tangentZ = Math.cos(g.angle) * g.radiusZ * g.angularSpeed;
+      g.group.position.set(nx, ny, nz);
+      g.group.rotation.y = Math.atan2(tangentX, tangentZ);
+      g.group.rotation.z = g.angularSpeed > 0 ? 0.22 : -0.22;
+
+      // Alternate soaring glides and gentle rhythmic wingbeats
+      const glideGate = Math.sin(g.flapPhase * 0.22);
+      const wingAmp = glideGate > 0.25 ? 0.08 : 0.48;
+      const flap = Math.sin(g.flapPhase) * wingAmp + 0.08;
+      g.leftWing.rotation.z = -flap;
+      g.rightWing.rotation.z = flap;
+    }
+  }
+
   private damagePlayer(amount: number, msg: string): void {
     this.resources.hp = Math.max(0, this.resources.hp - amount);
     this.invulnTimer = 0.85;
@@ -1630,6 +1776,7 @@ export class IstiklalEngine {
       activeMarkerX: target ? target.x : null,
       activeMarkerZ: target ? target.z : null,
       toastMessage: this.toastMessage,
+      npcSpeech: this.npcSpeech,
     });
   }
 
@@ -1716,9 +1863,6 @@ export class IstiklalEngine {
       this.interactQueued = true;
     } else if (e.code === 'KeyC') {
       this.resetCameraLook();
-    } else if (e.code === 'Space') {
-      e.preventDefault();
-      this.jumpBufferTimer = 0.14;
     }
   };
 
@@ -1737,6 +1881,9 @@ export class IstiklalEngine {
     this.lookPointerId = e.pointerId;
     this.lookLastX = e.clientX;
     this.lookLastY = e.clientY;
+    this.tapStartX = e.clientX;
+    this.tapStartY = e.clientY;
+    this.tapMoved = false;
     try {
       this.renderer.domElement.setPointerCapture(e.pointerId);
     } catch {
@@ -1750,12 +1897,29 @@ export class IstiklalEngine {
     const dy = e.clientY - this.lookLastY;
     this.lookLastX = e.clientX;
     this.lookLastY = e.clientY;
+    if (Math.hypot(e.clientX - this.tapStartX, e.clientY - this.tapStartY) > 10) {
+      this.tapMoved = true;
+    }
     this.adjustTouchLook(dx, dy);
   };
 
   private onCanvasPointerUp = (e: PointerEvent): void => {
     if (this.lookPointerId === e.pointerId) {
       this.lookPointerId = null;
+      if (!this.tapMoved && this.phase === 'playing') {
+        const now = performance.now();
+        if (
+          now - this.lastTapTime <= 380 &&
+          Math.hypot(e.clientX - this.lastTapX, e.clientY - this.lastTapY) < 60
+        ) {
+          this.jumpBufferTimer = 0.24;
+          this.lastTapTime = 0;
+        } else {
+          this.lastTapTime = now;
+          this.lastTapX = e.clientX;
+          this.lastTapY = e.clientY;
+        }
+      }
     }
   };
 
@@ -1763,7 +1927,6 @@ export class IstiklalEngine {
     this.keysHeld.clear();
     this.touchMoveX = 0;
     this.touchMoveZ = 0;
-    this.touchSprint = false;
     this.lookPointerId = null;
   };
 
@@ -1814,6 +1977,7 @@ export class IstiklalEngine {
     window.removeEventListener('pointercancel', this.onCanvasPointerUp);
     this.audio.dispose();
     this.textures.dispose();
+    this.heroFbxRig?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);

@@ -117,6 +117,30 @@ export interface HudSnapshot {
   activeMarkerX: number | null;
   activeMarkerZ: number | null;
   toastMessage: string | null;
+  npcSpeech: { speaker: string; text: string } | null;
+}
+
+export const NPC_CHATTER_LINES: { speaker: string; text: string }[] = [
+  { speaker: 'Beyoğlulu', text: 'Taze simit kokusu ta Taksim Meydanı’na kadar geliyor!' },
+  { speaker: 'Müzisyen', text: 'Akşam olunca İstiklal’in ışıkları bir başka parlıyor.' },
+  { speaker: 'Kitap Kurdu', text: 'Pera Sahaf’ta yeni eski baskı Beyoğlu rehberleri gelmiş.' },
+  { speaker: 'Tarih Sever', text: 'Galata Kulesi gün batımında ne heybetli görünüyor.' },
+  { speaker: 'Esnaf', text: 'Kırmızı tramvay yine kalabalığı yarıp geçiyor, dikkat et!' },
+  { speaker: 'Gezgin', text: 'Mandabatmaz’da bir fincan közde Türk kahvesi şart oldu.' },
+  { speaker: 'Pera Sakini', text: 'Şu caddenin kedileri bile Beyoğlu’nun gerçek sahipleri.' },
+  { speaker: 'Koleksiyoner', text: 'Beyoğlu Plak’ta nadir 45’likler varmış, mutlaka uğra.' },
+  { speaker: 'Öğrenci', text: 'Çiçek Pasajı tarafı bu saatte hem güvenli hem cıvıl cıvıl.' },
+  { speaker: 'Fotoğrafçı', text: 'Martılar Galata’nın tepesinde harika süzülüyor.' },
+  { speaker: 'Tatlıcı', text: 'Asmalı’da fıstıklı lokum ve demirhindi şerbeti yeni çıktı!' },
+  { speaker: 'Tünel Yolcusu', text: 'Kestane kokusu soğuk akşamda insanın içini ısıtıyor.' },
+];
+
+export function getNpcChatterLine(index: number): {
+  speaker: string;
+  text: string;
+} {
+  const safeIdx = Math.abs(index) % NPC_CHATTER_LINES.length;
+  return NPC_CHATTER_LINES[safeIdx];
 }
 
 // ~500m realistic Beyoğlu / İstiklal Caddesi corridor from Taksim Meydanı to Galata Meydanı

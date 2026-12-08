@@ -48,6 +48,36 @@ export interface PigeonEntity {
   flightTimer: number;
 }
 
+export interface CatEntity {
+  group: THREE.Group;
+  head: THREE.Group;
+  tail: THREE.Group;
+  legs: THREE.Group[];
+  mode: 'sitting' | 'strolling';
+  baseX: number;
+  baseZ: number;
+  x: number;
+  z: number;
+  yaw: number;
+  walkPhase: number;
+  patrolSpan: number;
+  meowCooldown: number;
+}
+
+export interface SeagullEntity {
+  group: THREE.Group;
+  leftWing: THREE.Group;
+  rightWing: THREE.Group;
+  centerX: number;
+  centerZ: number;
+  radiusX: number;
+  radiusZ: number;
+  altitude: number;
+  angle: number;
+  angularSpeed: number;
+  flapPhase: number;
+}
+
 export interface NpcEntity {
   id: number;
   role: 'pedestrian' | 'seated' | 'courier' | 'rival';
@@ -61,6 +91,7 @@ export interface NpcEntity {
   patrolDir: number;
   windupTimer: number;
   attackCooldown: number;
+  chatCooldown: number;
   active: boolean;
 }
 
@@ -221,8 +252,8 @@ function getCharGeos(): SharedCharGeos {
   const cranium = new THREE.SphereGeometry(0.15, 16, 14);
   const jaw = new THREE.SphereGeometry(0.106, 12, 10);
   const ear = new THREE.SphereGeometry(0.024, 8, 6);
-  const nose = new THREE.CylinderGeometry(0.011, 0.021, 0.052, 8);
-  const eye = new THREE.SphereGeometry(0.014, 6, 6);
+  const nose = new THREE.CylinderGeometry(0.006, 0.011, 0.032, 8);
+  const eye = new THREE.SphereGeometry(0.015, 6, 6);
   const brow = new THREE.BoxGeometry(0.038, 0.01, 0.014);
 
   const stacheShape = new THREE.Shape();
@@ -261,35 +292,35 @@ function getCharGeos(): SharedCharGeos {
   const fedoraBrim = new THREE.CylinderGeometry(0.24, 0.25, 0.022, 18);
   const fedoraCrown = new THREE.CylinderGeometry(0.135, 0.165, 0.11, 18);
   const kasketCap = new THREE.SphereGeometry(
-    0.165,
+    0.152,
     12,
     10,
     0,
     Math.PI * 2,
     0,
-    Math.PI * 0.5,
+    Math.PI * 0.41,
   );
   const kasketVisor = new THREE.CylinderGeometry(
-    0.155,
-    0.155,
-    0.02,
+    0.15,
+    0.15,
+    0.018,
     12,
     1,
     false,
-    -0.8,
-    1.6,
+    -0.75,
+    1.5,
   );
   const beanie = new THREE.SphereGeometry(
-    0.164,
+    0.148,
     14,
     10,
     0,
     Math.PI * 2,
     0,
-    Math.PI * 0.55,
+    Math.PI * 0.42,
   );
-  const hijabCrown = new THREE.SphereGeometry(0.172, 14, 12);
-  const hijabShoulder = new THREE.CylinderGeometry(0.135, 0.21, 0.16, 14);
+  const hijabCrown = new THREE.SphereGeometry(0.158, 14, 12);
+  const hijabShoulder = new THREE.CylinderGeometry(0.125, 0.195, 0.14, 14);
 
   const satchelBag = new THREE.BoxGeometry(0.09, 0.24, 0.22);
   const satchelFlap = new THREE.BoxGeometry(0.098, 0.11, 0.23);
@@ -529,10 +560,11 @@ export function buildCharacterRig(options: {
 
   if (options.hasScarf) {
     const scarfRing = new THREE.Mesh(g.collarRing, accentMat);
-    scarfRing.position.set(0, 1.545, 0.01);
+    scarfRing.position.set(0, 1.545, 0.005);
+    scarfRing.scale.set(0.92, 0.85, 0.85);
     const scarfEnd = new THREE.Mesh(g.scarfDrape, accentMat);
-    scarfEnd.position.set(-0.045, 1.39, 0.154);
-    scarfEnd.rotation.z = 0.08;
+    scarfEnd.position.set(-0.04, 1.38, 0.136);
+    scarfEnd.rotation.z = 0.07;
     bodyGroup.add(scarfRing, scarfEnd);
   }
 
@@ -584,8 +616,8 @@ export function buildCharacterRig(options: {
   jaw.position.set(0, -0.055, 0.025);
 
   const nose = new THREE.Mesh(g.nose, skinMat);
-  nose.position.set(0, -0.008, 0.142);
-  nose.rotation.x = -0.26;
+  nose.position.set(0, -0.006, 0.132);
+  nose.rotation.x = -0.18;
 
   head.add(neck, cranium, jaw, nose);
 
@@ -638,21 +670,29 @@ export function buildCharacterRig(options: {
     hairBack.position.set(0, 0.015, -0.02);
     head.add(hairBack, brim, crown);
   } else if (hatMode === 'kasket') {
+    const hairBack = new THREE.Mesh(g.hairCap, hairMat);
+    hairBack.scale.set(0.9, 0.96, 0.96);
+    hairBack.position.set(0, 0.015, -0.02);
     const cap = new THREE.Mesh(g.kasketCap, accentMat);
-    cap.position.y = 0.03;
+    cap.scale.set(0.9, 0.86, 0.96);
+    cap.position.set(0, 0.055, -0.01);
     const visor = new THREE.Mesh(g.kasketVisor, accentMat);
-    visor.position.set(0, 0.045, 0.085);
-    head.add(cap, visor);
+    visor.position.set(0, 0.068, 0.075);
+    head.add(hairBack, cap, visor);
   } else if (hatMode === 'beanie') {
+    const hairBack = new THREE.Mesh(g.hairCap, hairMat);
+    hairBack.scale.set(0.9, 0.96, 0.96);
+    hairBack.position.set(0, 0.015, -0.02);
     const cap = new THREE.Mesh(g.beanie, accentMat);
-    cap.position.set(0, 0.032, -0.01);
-    head.add(cap);
+    cap.scale.set(0.9, 0.85, 0.96);
+    cap.position.set(0, 0.056, -0.014);
+    head.add(hairBack, cap);
   } else if (hatMode === 'hijab') {
     const crown = new THREE.Mesh(g.hijabCrown, accentMat);
-    crown.scale.set(0.98, 1.05, 1.02);
-    crown.position.set(0, 0.012, -0.025);
+    crown.scale.set(0.93, 1.0, 0.97);
+    crown.position.set(0, 0.018, -0.025);
     const drape = new THREE.Mesh(g.hijabShoulder, accentMat);
-    drape.position.set(0, -0.115, -0.015);
+    drape.position.set(0, -0.11, -0.012);
     head.add(crown, drape);
   } else {
     const hair = new THREE.Mesh(g.hairCap, hairMat);
@@ -1197,6 +1237,21 @@ export function buildShopBooth(
     glassCase.position.y = 1.56;
     group.add(glassCase);
 
+    // Brass structural frame corners around glass vitrine
+    for (const [fx, fz] of [
+      [-0.86, -0.49],
+      [0.86, -0.49],
+      [-0.86, 0.49],
+      [0.86, 0.49],
+    ]) {
+      const fPost = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.018, 0.018, 0.74, 6),
+        brassMat,
+      );
+      fPost.position.set(fx, 1.56, fz);
+      group.add(fPost);
+    }
+
     if (shopId === 'simitci') {
       const simitMat = new THREE.MeshStandardMaterial({
         color: 0xd98a2b,
@@ -1218,7 +1273,7 @@ export function buildShopBooth(
           group.add(s);
         }
       }
-      // Sculpted Lathe Copper Samovar Urn + Two Tulip Tea Glasses
+      // Sculpted Lathe Copper Samovar Urn + Tea Saucer + Tulip Tea Glasses + Side Simit Basket
       const samovar = new THREE.Mesh(
         new THREE.LatheGeometry(
           [
@@ -1235,6 +1290,13 @@ export function buildShopBooth(
       );
       samovar.position.set(0.66, 1.22, -0.1);
       group.add(samovar);
+
+      const tray = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.22, 0.02, 16),
+        brassMat,
+      );
+      tray.position.set(0.58, 1.21, 0.26);
+      group.add(tray);
 
       const tulipGeo = new THREE.LatheGeometry(
         [
@@ -1255,6 +1317,16 @@ export function buildShopBooth(
         glass.position.set(gx, 1.22, 0.28);
         group.add(glass);
       }
+
+      const basket = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.18, 0.28, 12),
+        woodMat,
+      );
+      basket.position.set(1.22, 0.24, 0.25);
+      const basketSimit = new THREE.Mesh(simitGeo, simitMat);
+      basketSimit.position.set(1.22, 0.4, 0.25);
+      basketSimit.rotation.x = Math.PI / 2;
+      group.add(basket, basketSimit);
     } else {
       // Kestaneci: glowing charcoal brazier + perforated cylindrical roaster + corn pan + copper chimney
       const brazier = new THREE.Mesh(
@@ -1296,7 +1368,17 @@ export function buildShopBooth(
         copperMat,
       );
       chimney.position.set(0.62, 1.78, -0.22);
-      group.add(brazier, roasterDrum, chestnutMound, cornPan, corn, chimney);
+      const chimneyCap = new THREE.Mesh(
+        new THREE.ConeGeometry(0.15, 0.12, 10),
+        copperMat,
+      );
+      chimneyCap.position.set(0.62, 2.45, -0.22);
+      const bagStack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.12, 0.18),
+        creamMat,
+      );
+      bagStack.position.set(0.62, 1.26, 0.24);
+      group.add(brazier, roasterDrum, chestnutMound, cornPan, corn, chimney, chimneyCap, bagStack);
     }
 
     // Spoked Brass Carriage Wheels
@@ -1344,10 +1426,54 @@ export function buildShopBooth(
     );
     canopyFinial.position.y = 3.16;
     group.add(canopy, canopyFinial);
+
+    // Crisp Readable Illuminated Wooden/Brass Shop Signboard cleanly outside cart canopy + perpendicular street tabela
+    const signTex = textures.shopSignMaps[shopId];
+    const cartSignMat = new THREE.MeshStandardMaterial({
+      map: signTex,
+      emissiveMap: signTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.52,
+      roughness: 0.28,
+    });
+    const cartSignFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(1.94, 0.44, 0.07),
+      brassMat,
+    );
+    cartSignFrame.position.set(0, 2.48, 1.14);
+    const cartSignFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.86, 0.37),
+      cartSignMat,
+    );
+    cartSignFace.position.set(0, 2.48, 1.18);
+
+    const topStem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.032, 0.32, 8),
+      brassMat,
+    );
+    topStem.position.set(0, 3.24, 0);
+    const bladeFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.42, 1.72),
+      brassMat,
+    );
+    bladeFrame.position.set(0, 3.45, 0);
+    const bladeSideL = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.64, 0.35),
+      cartSignMat,
+    );
+    bladeSideL.position.set(-0.045, 3.45, 0);
+    bladeSideL.rotation.y = -Math.PI / 2;
+    const bladeSideR = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.64, 0.35),
+      cartSignMat,
+    );
+    bladeSideR.position.set(0.045, 3.45, 0);
+    bladeSideR.rotation.y = Math.PI / 2;
+    group.add(cartSignFrame, cartSignFace, topStem, bladeFrame, bladeSideL, bladeSideR);
   } else {
     // Rich Architectural Sidewalk Kiosk / Storefront Booth
     const counter = new THREE.Mesh(
-      new THREE.BoxGeometry(2.85, 1.06, 1.44),
+      new THREE.BoxGeometry(2.96, 1.06, 1.5),
       woodMat,
     );
     counter.position.y = 0.53;
@@ -1355,49 +1481,148 @@ export function buildShopBooth(
     counter.receiveShadow = true;
     group.add(counter);
 
+    // Ornamental lower apron (Iznik tile mosaic for lokumcu/kahveci, carved slate molding otherwise)
     const frontTrim = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, 0.72, 0.08),
-      darkSlateMat,
+      new THREE.BoxGeometry(2.68, 0.76, 0.08),
+      shopId === 'lokumcu' || shopId === 'kahveci'
+        ? new THREE.MeshStandardMaterial({
+            map: textures.iznikTileMap,
+            roughness: 0.38,
+          })
+        : darkSlateMat,
     );
-    frontTrim.position.set(0, 0.52, 0.72);
+    frontTrim.position.set(0, 0.52, 0.75);
     group.add(frontTrim);
 
+    // Side brass molding & stone plinth
+    const boothPlinth = new THREE.Mesh(
+      new THREE.BoxGeometry(3.08, 0.14, 1.6),
+      darkSlateMat,
+    );
+    boothPlinth.position.y = 0.07;
+    group.add(boothPlinth);
+
     const marbleTop = new THREE.Mesh(
-      new THREE.BoxGeometry(2.98, 0.1, 1.56),
+      new THREE.BoxGeometry(3.1, 0.1, 1.64),
       creamMat,
     );
     marbleTop.position.y = 1.1;
     group.add(marbleTop);
 
-    for (const px of [-1.32, 1.32]) {
+    // Front corner brass columns + back posts + rear wooden wainscot panel
+    for (const [px, pz] of [
+      [-1.36, -0.62],
+      [1.36, -0.62],
+      [-1.36, 0.62],
+      [1.36, 0.62],
+    ]) {
       const p = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.052, 0.052, 2.55, 8),
+        new THREE.CylinderGeometry(0.052, 0.058, 2.55, 8),
         brassMat,
       );
-      p.position.set(px, 1.28, -0.58);
+      p.position.set(px, 1.28, pz);
       group.add(p);
     }
 
+    const backWall = new THREE.Mesh(
+      new THREE.BoxGeometry(2.74, 1.45, 0.12),
+      woodMat,
+    );
+    backWall.position.set(0, 1.82, -0.64);
+    group.add(backWall);
+
     const awning = new THREE.Mesh(
-      new THREE.BoxGeometry(3.12, 0.18, 1.82),
+      new THREE.BoxGeometry(3.26, 0.18, 1.92),
       fabricMat,
     );
-    awning.position.set(0, 2.55, 0.1);
+    awning.position.set(0, 2.56, 0.1);
     awning.rotation.x = 0.22;
     awning.castShadow = true;
-    group.add(awning);
+    const awningValance = new THREE.Mesh(
+      new THREE.BoxGeometry(3.26, 0.22, 0.08),
+      fabricMat,
+    );
+    awningValance.position.set(0, 2.34, 1.02);
+    group.add(awning, awningValance);
 
-    const signBox = new THREE.Mesh(
-      new THREE.BoxGeometry(1.75, 0.36, 0.14),
+    // Warm Hanging Turkish Lantern under awning
+    const hangLantern = new THREE.Mesh(
+      new THREE.LatheGeometry(
+        [
+          new THREE.Vector2(0.02, 0),
+          new THREE.Vector2(0.09, 0.08),
+          new THREE.Vector2(0.09, 0.18),
+          new THREE.Vector2(0.02, 0.24),
+        ],
+        8,
+      ),
       new THREE.MeshStandardMaterial({
-        color: 0x16110e,
-        emissive: accentColor,
-        emissiveIntensity: 0.85,
-        roughness: 0.3,
+        color: 0xffd27d,
+        emissive: 0xff9f2e,
+        emissiveIntensity: 1.5,
+        roughness: 0.2,
       }),
     );
-    signBox.position.set(0, 2.88, 0.12);
-    group.add(signBox);
+    hangLantern.position.set(0, 2.15, 0.72);
+    group.add(hangLantern);
+
+    // Readable Illuminated Brass-Framed Signboard + Projecting Street Tabela on every storefront booth
+    const signTex = textures.shopSignMaps[shopId];
+    const signMat = new THREE.MeshStandardMaterial({
+      map: signTex,
+      emissiveMap: signTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.56,
+      roughness: 0.28,
+    });
+    const signBacking = new THREE.Mesh(
+      new THREE.BoxGeometry(2.58, 0.58, 0.14),
+      brassMat,
+    );
+    signBacking.position.set(0, 2.94, 0.18);
+    const signFront = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.48, 0.5),
+      signMat,
+    );
+    signFront.position.set(0, 2.94, 0.255);
+    const signBack = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.48, 0.5),
+      signMat,
+    );
+    signBack.position.set(0, 2.94, 0.105);
+    signBack.rotation.y = Math.PI;
+
+    const tabelaArm = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.05, 0.72),
+      brassMat,
+    );
+    tabelaArm.position.set(1.42, 2.55, 0.84);
+    const tabelaFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.44, 1.32),
+      brassMat,
+    );
+    tabelaFrame.position.set(1.42, 2.28, 0.92);
+    const tabelaLeft = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.24, 0.37),
+      signMat,
+    );
+    tabelaLeft.position.set(1.375, 2.28, 0.92);
+    tabelaLeft.rotation.y = -Math.PI / 2;
+    const tabelaRight = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.24, 0.37),
+      signMat,
+    );
+    tabelaRight.position.set(1.465, 2.28, 0.92);
+    tabelaRight.rotation.y = Math.PI / 2;
+    group.add(
+      signBacking,
+      signFront,
+      signBack,
+      tabelaArm,
+      tabelaFrame,
+      tabelaLeft,
+      tabelaRight,
+    );
 
     if (shopId === 'kitapci') {
       const shelfBack = new THREE.Mesh(
@@ -1446,7 +1671,18 @@ export function buildShopBooth(
         }),
       );
       lampShade.position.set(1.05, 1.48, 0.18);
-      group.add(openBook, lampStem, lampShade);
+      // Vintage brass terrestrial globe on counter corner
+      const globeStand = new THREE.Mesh(
+        new THREE.TorusGeometry(0.14, 0.015, 6, 16, Math.PI * 1.2),
+        brassMat,
+      );
+      globeStand.position.set(0.65, 1.34, 0.38);
+      const globeOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.115, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xd9c298, roughness: 0.65 }),
+      );
+      globeOrb.position.set(0.65, 1.34, 0.38);
+      group.add(openBook, lampStem, lampShade, globeStand, globeOrb);
     } else if (shopId === 'kahveci') {
       const sandTray = new THREE.Mesh(
         new THREE.BoxGeometry(1.15, 0.18, 0.75),
@@ -1484,7 +1720,7 @@ export function buildShopBooth(
         cHandle.position.set(cx + 0.12, 1.42, 0.12);
         group.add(cezve, cHandle);
       }
-      // Tall brass Ottoman coffee grinder & urn
+      // Tall brass Ottoman coffee grinder & urn + porcelain fincan saucer cups
       const grinder = new THREE.Mesh(
         new THREE.CylinderGeometry(0.08, 0.09, 0.34, 10),
         brassMat,
@@ -1504,6 +1740,19 @@ export function buildShopBooth(
         copperMat,
       );
       urn.position.set(0.76, 1.15, 0.06);
+      for (const fx of [0.98, 1.18]) {
+        const saucer = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.065, 0.045, 0.015, 10),
+          creamMat,
+        );
+        saucer.position.set(fx, 1.16, 0.34);
+        const cup = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.036, 0.025, 0.055, 10),
+          creamMat,
+        );
+        cup.position.set(fx, 1.19, 0.34);
+        group.add(saucer, cup);
+      }
       group.add(grinder, urn);
     } else if (shopId === 'plakci') {
       const deck = new THREE.Mesh(
@@ -1520,7 +1769,12 @@ export function buildShopBooth(
         }),
       );
       platter.position.set(-0.5, 1.29, 0.14);
-      // Iconic Curved Brass Gramophone Horn + Swan Neck
+      const centerLabel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.06, 0.034, 14),
+        new THREE.MeshStandardMaterial({ color: 0xe11d48 }),
+      );
+      centerLabel.position.set(-0.5, 1.29, 0.14);
+      // Iconic Curved Brass Gramophone Horn + Swan Neck + Vintage Tube Radio
       const swanCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(-0.22, 1.28, 0.0),
         new THREE.Vector3(-0.18, 1.56, -0.04),
@@ -1545,12 +1799,27 @@ export function buildShopBooth(
       gramBell.rotation.x = Math.PI / 2.6;
       gramBell.rotation.z = 0.45;
 
+      const radioBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.38, 0.28, 0.24),
+        woodMat,
+      );
+      radioBody.position.set(-1.05, 1.29, 0.06);
+      const radioDial = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.1, 0.02),
+        new THREE.MeshStandardMaterial({
+          color: 0xffd799,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 0.85,
+        }),
+      );
+      radioDial.position.set(-1.05, 1.29, 0.185);
+
       const lpCrate = new THREE.Mesh(
         new THREE.BoxGeometry(0.68, 0.3, 0.52),
         woodMat,
       );
       lpCrate.position.set(0.55, 1.28, 0.15);
-      group.add(deck, platter, gramNeck, gramBell, lpCrate);
+      group.add(deck, platter, centerLabel, gramNeck, gramBell, radioBody, radioDial, lpCrate);
       const sleeveCols = [0xe11d48, 0xf59e0b, 0x38bdf8, 0xfef3c7];
       for (let r = 0; r < 5; r++) {
         const sleeve = new THREE.Mesh(
@@ -1572,11 +1841,16 @@ export function buildShopBooth(
       const trayCols = [0x86efac, 0xfda4af, 0xfde68a];
       for (let t = 0; t < 3; t++) {
         const tray = new THREE.Mesh(
-          new THREE.BoxGeometry(0.42, 0.12, 0.52),
+          new THREE.BoxGeometry(0.42, 0.14, 0.52),
           new THREE.MeshStandardMaterial({ color: trayCols[t], roughness: 0.45 }),
         );
         tray.position.set(-0.82 + t * 0.48, 1.23, 0.12);
-        group.add(tray);
+        const topRow = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.09, 0.34),
+          new THREE.MeshStandardMaterial({ color: trayCols[t], roughness: 0.4 }),
+        );
+        topRow.position.set(-0.82 + t * 0.48, 1.34, 0.12);
+        group.add(tray, topRow);
       }
       const scalePost = new THREE.Mesh(
         new THREE.CylinderGeometry(0.025, 0.08, 0.45, 8),
@@ -1736,6 +2010,8 @@ export function buildIstiklalEnvironment(
 ): {
   crates: CrateEntity[];
   pigeons: PigeonEntity[];
+  cats: CatEntity[];
+  seagulls: SeagullEntity[];
   missionBeacon: THREE.Group;
 } {
   // 1. Extended Urban Ground Plane + 480m Granite Cobblestone Avenue + Raised Sidewalks
@@ -2782,25 +3058,43 @@ export function buildIstiklalEnvironment(
   }
 
   const cypressMat = new THREE.MeshStandardMaterial({
-    color: 0x22462b,
+    map: textures.foliageLeafMap,
+    color: 0x35693c,
+    roughness: 0.88,
+  });
+  const cypressTrunkMat = new THREE.MeshStandardMaterial({
+    map: textures.barkMap,
+    bumpMap: textures.barkBump,
+    bumpScale: 0.05,
+    color: 0xffffff,
     roughness: 0.9,
   });
+  const cypressCanopyGeo = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.25, 0),
+      new THREE.Vector2(0.88, 0.7),
+      new THREE.Vector2(0.78, 1.8),
+      new THREE.Vector2(0.85, 2.3),
+      new THREE.Vector2(0.56, 4.1),
+      new THREE.Vector2(0.24, 5.8),
+      new THREE.Vector2(0.02, 6.8),
+    ],
+    12,
+  );
   for (const [cx, cz, ch] of [
-    [-9.6, 290.5, 7.4],
-    [-11.4, 288.2, 6.2],
-    [12.2, 290.5, 7.8],
-    [10.2, 287.5, 6.4],
+    [-9.6, 290.5, 1.08],
+    [-11.4, 288.2, 0.92],
+    [12.2, 290.5, 1.14],
+    [10.2, 287.5, 0.95],
   ]) {
     const cTrunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.22, 1.8, 7),
-      stoneTrimMat,
+      new THREE.CylinderGeometry(0.14, 0.22, 1.6, 8),
+      cypressTrunkMat,
     );
-    cTrunk.position.set(cx, 0.9, cz);
-    const cFoliage = new THREE.Mesh(
-      new THREE.ConeGeometry(0.95, ch, 9),
-      cypressMat,
-    );
-    cFoliage.position.set(cx, 1.6 + ch * 0.45, cz);
+    cTrunk.position.set(cx, 0.8, cz);
+    const cFoliage = new THREE.Mesh(cypressCanopyGeo, cypressMat);
+    cFoliage.position.set(cx, 1.3, cz);
+    cFoliage.scale.set(ch, ch, ch);
     scene.add(cTrunk, cFoliage);
   }
 
@@ -3037,7 +3331,7 @@ export function buildIstiklalEnvironment(
     scene.add(bistro);
   }
 
-  // 8. Sculpted Multi-Branch Çınar (Plane) Trees with Mottled Bark + Cast-Iron Tree Grates
+  // 8. Realistic Multi-Limb Çınar (Istanbul Plane) Trees with Curved Tube Branches & Organic Sculpted Leaf Canopies
   const treeCoords: [number, number][] = [
     [-9.2, -216],
     [9.2, -216],
@@ -3055,15 +3349,14 @@ export function buildIstiklalEnvironment(
   ];
   const trunkGeo = new THREE.LatheGeometry(
     [
-      new THREE.Vector2(0.48, 0),
-      new THREE.Vector2(0.32, 0.55),
-      new THREE.Vector2(0.25, 1.8),
-      new THREE.Vector2(0.2, 3.2),
-      new THREE.Vector2(0.15, 3.6),
+      new THREE.Vector2(0.46, 0),
+      new THREE.Vector2(0.34, 0.45),
+      new THREE.Vector2(0.26, 1.5),
+      new THREE.Vector2(0.22, 2.7),
+      new THREE.Vector2(0.18, 3.35),
     ],
     12,
   );
-  const limbGeo = new THREE.CylinderGeometry(0.08, 0.14, 1.9, 8);
   const trunkMat = new THREE.MeshStandardMaterial({
     map: textures.barkMap,
     bumpMap: textures.barkBump,
@@ -3071,15 +3364,103 @@ export function buildIstiklalEnvironment(
     color: 0xffffff,
     roughness: 0.9,
   });
-  const leafGeo = new THREE.IcosahedronGeometry(1.15, 1);
-  const crownMatMain = new THREE.MeshStandardMaterial({
-    color: 0x355e36,
-    roughness: 0.86,
-  });
-  const crownMatWarm = new THREE.MeshStandardMaterial({
-    color: 0x456e39,
-    roughness: 0.82,
-  });
+
+  // Seamless curved TubeGeometry branches radiating smoothly from the upper trunk collar
+  const branchSpecs: {
+    pts: [number, number, number][];
+    radius: number;
+    canopyPos: [number, number, number];
+    canopyScale: [number, number, number];
+    shade: number;
+  }[] = [
+    {
+      pts: [
+        [0, 2.75, 0],
+        [0.42, 3.45, 0.28],
+        [1.05, 4.15, 0.58],
+      ],
+      radius: 0.1,
+      canopyPos: [1.15, 4.35, 0.65],
+      canopyScale: [1.45, 0.88, 1.32],
+      shade: 1,
+    },
+    {
+      pts: [
+        [0, 2.85, 0],
+        [-0.45, 3.55, 0.25],
+        [-1.08, 4.28, 0.48],
+      ],
+      radius: 0.095,
+      canopyPos: [-1.18, 4.45, 0.55],
+      canopyScale: [1.38, 0.85, 1.28],
+      shade: 0,
+    },
+    {
+      pts: [
+        [0, 2.9, 0],
+        [0.12, 3.65, -0.45],
+        [0.28, 4.35, -1.05],
+      ],
+      radius: 0.095,
+      canopyPos: [0.32, 4.55, -1.12],
+      canopyScale: [1.4, 0.86, 1.3],
+      shade: 2,
+    },
+    {
+      pts: [
+        [0, 3.1, 0],
+        [-0.08, 3.95, 0.08],
+        [0.04, 4.85, 0.0],
+      ],
+      radius: 0.11,
+      canopyPos: [0.04, 5.15, 0.0],
+      canopyScale: [1.65, 1.02, 1.55],
+      shade: 1,
+    },
+  ];
+  const branchGeos = branchSpecs.map(
+    (b) =>
+      new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3(b.pts.map(([x, y, z]) => new THREE.Vector3(x, y, z))),
+        10,
+        b.radius,
+        7,
+        false,
+      ),
+  );
+
+  // Deformed multi-lobe organic leaf canopy (never looks like a plain faceted sphere)
+  const leafGeo = new THREE.IcosahedronGeometry(1.0, 2);
+  const posAttr = leafGeo.attributes.position;
+  for (let v = 0; v < posAttr.count; v++) {
+    const vx = posAttr.getX(v);
+    const vy = posAttr.getY(v);
+    const vz = posAttr.getZ(v);
+    const ruffle =
+      1.0 +
+      0.16 * Math.sin(vx * 3.7 + vy * 2.9) +
+      0.14 * Math.cos(vz * 4.1 - vx * 2.3);
+    posAttr.setXYZ(v, vx * ruffle, vy * ruffle * 0.78, vz * ruffle);
+  }
+  leafGeo.computeVertexNormals();
+
+  const crownMats = [
+    new THREE.MeshStandardMaterial({
+      map: textures.foliageLeafMap,
+      color: 0xa4d098,
+      roughness: 0.86,
+    }),
+    new THREE.MeshStandardMaterial({
+      map: textures.foliageLeafMap,
+      color: 0xc8e4a8,
+      roughness: 0.82,
+    }),
+    new THREE.MeshStandardMaterial({
+      map: textures.foliageLeafMap,
+      color: 0x89b884,
+      roughness: 0.88,
+    }),
+  ];
   const grateGeo = new THREE.BoxGeometry(1.65, 0.04, 1.65);
   const grateRingGeo = new THREE.RingGeometry(0.48, 0.72, 16).rotateX(-Math.PI / 2);
 
@@ -3087,7 +3468,7 @@ export function buildIstiklalEnvironment(
     const [tx, tz] = treeCoords[i];
     const tGroup = new THREE.Group();
     tGroup.position.set(tx, 0.06, tz);
-    tGroup.rotation.y = i * 1.1;
+    tGroup.rotation.y = i * 1.15;
 
     const grate = new THREE.Mesh(grateGeo, ironBalconyMat);
     grate.position.y = 0.02;
@@ -3097,43 +3478,36 @@ export function buildIstiklalEnvironment(
     trunk.castShadow = !isSoftwareGl;
     tGroup.add(grate, grateRing, trunk);
 
-    // 3 angled secondary limbs + 7 overlapping organic leaf bough clusters
-    const limbSpecs: [number, number, number, number][] = [
-      [0.42, 0.0, 0.9, 0.55],
-      [-0.38, 2.1, -0.75, 0.45],
-      [0.35, 4.2, -0.65, -0.65],
-    ];
-    limbSpecs.forEach(([tilt, rotY, bx, bz], lIdx) => {
-      const limb = new THREE.Mesh(limbGeo, trunkMat);
-      limb.position.set(bx * 0.42, 3.4, bz * 0.42);
-      limb.rotation.y = rotY;
-      limb.rotation.z = tilt;
-      tGroup.add(limb);
-
-      const bough = new THREE.Mesh(
-        leafGeo,
-        lIdx === 0 ? crownMatWarm : crownMatMain,
+    // 4 sculpted root buttresses grounding trunk seamlessly into grate
+    for (let r = 0; r < 4; r++) {
+      const ra = (r / 4) * Math.PI * 2 + 0.4;
+      const root = new THREE.Mesh(
+        new THREE.ConeGeometry(0.14, 0.55, 6),
+        trunkMat,
       );
-      bough.scale.set(1.15, 0.85, 1.08);
-      bough.position.set(bx * 1.15, 4.25 + lIdx * 0.16, bz * 1.15);
-      tGroup.add(bough);
+      root.position.set(Math.cos(ra) * 0.28, 0.16, Math.sin(ra) * 0.28);
+      root.rotation.z = Math.cos(ra) * 0.55;
+      root.rotation.x = -Math.sin(ra) * 0.55;
+      tGroup.add(root);
+    }
+
+    branchSpecs.forEach((b, bIdx) => {
+      const limb = new THREE.Mesh(branchGeos[bIdx], trunkMat);
+      limb.castShadow = !isSoftwareGl;
+      const bough = new THREE.Mesh(leafGeo, crownMats[b.shade]);
+      bough.position.set(...b.canopyPos);
+      bough.scale.set(...b.canopyScale);
+      bough.rotation.y = bIdx * 0.9;
+      bough.castShadow = !isSoftwareGl;
+      tGroup.add(limb, bough);
     });
 
-    for (const [cx, cy, cz, sc] of [
-      [0, 4.95, 0, 1.25],
-      [0.55, 5.25, -0.45, 0.92],
-      [-0.6, 4.8, 0.45, 0.96],
-      [0.15, 4.35, 0.85, 0.85],
-    ]) {
-      const cluster = new THREE.Mesh(
-        leafGeo,
-        cy > 5.0 ? crownMatWarm : crownMatMain,
-      );
-      cluster.scale.set(sc * 1.12, sc * 0.86, sc);
-      cluster.position.set(cx, cy, cz);
-      cluster.castShadow = !isSoftwareGl;
-      tGroup.add(cluster);
-    }
+    // Extra lower-mid dappled leaf accent cushion for natural plane-tree silhouette
+    const subBough = new THREE.Mesh(leafGeo, crownMats[0]);
+    subBough.position.set(-0.35, 3.85, -0.45);
+    subBough.scale.set(1.18, 0.72, 1.12);
+    subBough.rotation.y = 0.7;
+    tGroup.add(subBough);
 
     scene.add(tGroup);
   }
@@ -3435,6 +3809,268 @@ export function buildIstiklalEnvironment(
   missionBeacon.add(beaconRing, beaconCrystal);
   scene.add(missionBeacon);
 
+  // 15. Articulated Istanbul Street Cats (Sarman, Tekir, Smokin, Van) along benches, shops & Galata Plaza
+  const cats: CatEntity[] = [];
+  const catFurPalette = [
+    { body: 0xd97724, belly: 0xf7e6cf, ear: 0xe69f90, eye: 0x6ee7b7 }, // Sarman (ginger)
+    { body: 0x6b7280, belly: 0xd1d5db, ear: 0xd1a39e, eye: 0xfbbf24 }, // Tekir (grey tabby)
+    { body: 0x18181b, belly: 0xfafafa, ear: 0x9ca3af, eye: 0x34d399 }, // Smokin (tuxedo)
+    { body: 0xf5f2eb, belly: 0xffffff, ear: 0xf4b6c2, eye: 0x38bdf8 }, // Beyaz/Van
+  ];
+  const catBodyGeo = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.0, -0.2),
+      new THREE.Vector2(0.105, -0.1),
+      new THREE.Vector2(0.115, 0.05),
+      new THREE.Vector2(0.095, 0.16),
+      new THREE.Vector2(0.0, 0.2),
+    ],
+    10,
+  ).rotateX(Math.PI / 2);
+  const catTailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0.09, -0.14),
+    new THREE.Vector3(0, 0.22, -0.2),
+    new THREE.Vector3(0, 0.29, -0.14),
+  ]);
+  const catTailGeo = new THREE.TubeGeometry(catTailCurve, 10, 0.022, 6, false);
+  const catLegGeo = new THREE.CylinderGeometry(0.026, 0.02, 0.17, 6);
+  const catEarGeo = new THREE.ConeGeometry(0.036, 0.075, 4);
+  const catShadowMat = new THREE.MeshBasicMaterial({
+    map: textures.contactShadowMap,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+  });
+
+  const catPlacements: {
+    x: number;
+    z: number;
+    y: number;
+    yaw: number;
+    mode: 'sitting' | 'strolling';
+  }[] = [
+    { x: -6.2, z: -194, y: 0.04, yaw: 1.2, mode: 'sitting' },
+    { x: 6.4, z: -128, y: 0.04, yaw: -1.4, mode: 'sitting' },
+    { x: -7.8, z: -60, y: 0.04, yaw: 0.4, mode: 'strolling' },
+    { x: 6.8, z: -28, y: 0.04, yaw: -2.1, mode: 'sitting' },
+    { x: 8.8, z: -14, y: 0.48, yaw: -1.6, mode: 'sitting' }, // Sitting on Pera bench!
+    { x: -7.2, z: 18, y: 0.04, yaw: 0.2, mode: 'strolling' },
+    { x: 7.4, z: 66, y: 0.04, yaw: -1.1, mode: 'sitting' },
+    { x: -7.0, z: 115, y: 0.04, yaw: 1.4, mode: 'strolling' },
+    { x: -12.6, z: 245, y: 0.04, yaw: 0.6, mode: 'sitting' },
+    { x: 11.8, z: 254, y: 0.04, yaw: -0.9, mode: 'strolling' },
+  ];
+
+  catPlacements.forEach((cp, idx) => {
+    const pal = catFurPalette[idx % catFurPalette.length];
+    const furMat = new THREE.MeshStandardMaterial({
+      color: pal.body,
+      roughness: 0.88,
+    });
+    const bellyMat = new THREE.MeshStandardMaterial({
+      color: pal.belly,
+      roughness: 0.85,
+    });
+    const earInnerMat = new THREE.MeshStandardMaterial({
+      color: pal.ear,
+      roughness: 0.72,
+    });
+    const eyeMat = new THREE.MeshStandardMaterial({
+      color: pal.eye,
+      emissive: pal.eye,
+      emissiveIntensity: 0.35,
+      roughness: 0.2,
+    });
+
+    const catGroup = new THREE.Group();
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.56, 0.56).rotateX(-Math.PI / 2),
+      catShadowMat,
+    );
+    shadow.position.y = 0.01;
+    catGroup.add(shadow);
+
+    const body = new THREE.Mesh(catBodyGeo, furMat);
+    body.position.set(0, 0.2, 0);
+    body.castShadow = !isSoftwareGl;
+    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), bellyMat);
+    chest.position.set(0, 0.18, 0.14);
+    catGroup.add(body, chest);
+
+    const head = new THREE.Group();
+    head.position.set(0, 0.31, 0.18);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 8), furMat);
+    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.045, 0.05), bellyMat);
+    muzzle.position.set(0, -0.02, 0.068);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 6), earInnerMat);
+    nose.position.set(0, -0.008, 0.095);
+    head.add(skull, muzzle, nose);
+    for (const ex of [-0.048, 0.048]) {
+      const ear = new THREE.Mesh(catEarGeo, furMat);
+      ear.position.set(ex, 0.095, -0.005);
+      ear.rotation.z = ex < 0 ? 0.22 : -0.22;
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), eyeMat);
+      eye.position.set(ex * 0.68, 0.018, 0.075);
+      head.add(ear, eye);
+    }
+    catGroup.add(head);
+
+    const legs: THREE.Group[] = [];
+    for (const [lx, lz] of [
+      [-0.055, 0.12],
+      [0.055, 0.12],
+      [-0.055, -0.12],
+      [0.055, -0.12],
+    ]) {
+      const legPivot = new THREE.Group();
+      legPivot.position.set(lx, 0.16, lz);
+      const legMesh = new THREE.Mesh(catLegGeo, bellyMat);
+      legMesh.position.y = -0.075;
+      legPivot.add(legMesh);
+      catGroup.add(legPivot);
+      legs.push(legPivot);
+    }
+
+    const tail = new THREE.Group();
+    tail.position.set(0, 0.22, -0.18);
+    const tailMesh = new THREE.Mesh(catTailGeo, furMat);
+    tail.add(tailMesh);
+    catGroup.add(tail);
+
+    catGroup.position.set(cp.x, cp.y, cp.z);
+    catGroup.rotation.y = cp.yaw;
+    scene.add(catGroup);
+
+    cats.push({
+      group: catGroup,
+      head,
+      tail,
+      legs,
+      mode: cp.mode,
+      baseX: cp.x,
+      baseZ: cp.z,
+      x: cp.x,
+      z: cp.z,
+      yaw: cp.yaw,
+      walkPhase: idx * 1.1,
+      patrolSpan: 6.5,
+      meowCooldown: 0,
+    });
+  });
+
+  // 16. Soaring Bosphorus Seagulls (Martılar) wheeling high above İstiklal & Galata Tower
+  const seagulls: SeagullEntity[] = [];
+  const gullWhiteMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.62,
+  });
+  const gullSlateMat = new THREE.MeshStandardMaterial({
+    color: 0x64748b,
+    roughness: 0.65,
+  });
+  const gullTipMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.72,
+  });
+  const gullBeakMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    roughness: 0.45,
+  });
+  const gullBodyGeo = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.0, -0.26),
+      new THREE.Vector2(0.07, -0.12),
+      new THREE.Vector2(0.095, 0.04),
+      new THREE.Vector2(0.06, 0.2),
+      new THREE.Vector2(0.0, 0.26),
+    ],
+    10,
+  ).rotateX(Math.PI / 2);
+
+  // Swept gull airfoil wing via ExtrudeGeometry
+  const gullWingShape = new THREE.Shape();
+  gullWingShape.moveTo(0, 0.09);
+  gullWingShape.lineTo(0.32, 0.08);
+  gullWingShape.lineTo(0.64, -0.06);
+  gullWingShape.lineTo(0.54, -0.18);
+  gullWingShape.lineTo(0.24, -0.11);
+  gullWingShape.lineTo(0, -0.1);
+  gullWingShape.closePath();
+  const gullWingGeo = new THREE.ExtrudeGeometry(gullWingShape, {
+    depth: 0.018,
+    bevelEnabled: false,
+  });
+  gullWingGeo.rotateX(Math.PI / 2);
+
+  const gullRoutes: {
+    cx: number;
+    cz: number;
+    rx: number;
+    rz: number;
+    alt: number;
+    spd: number;
+  }[] = [
+    { cx: 0, cz: -170, rx: 14, rz: 24, alt: 16.5, spd: 0.46 },
+    { cx: -3, cz: -110, rx: 12, rz: 26, alt: 18.2, spd: -0.42 },
+    { cx: 2, cz: -45, rx: 13, rz: 22, alt: 17.0, spd: 0.5 },
+    { cx: 0, cz: 20, rx: 15, rz: 28, alt: 19.5, spd: -0.38 },
+    { cx: -2, cz: 95, rx: 12, rz: 25, alt: 17.8, spd: 0.44 },
+    { cx: 2, cz: 165, rx: 14, rz: 24, alt: 18.8, spd: -0.45 },
+    // Flock of seagulls circling dramatically around Galata Tower!
+    { cx: 2.5, cz: 274, rx: 18, rz: 18, alt: 24.0, spd: 0.52 },
+    { cx: 2.5, cz: 274, rx: 21, rz: 21, alt: 27.5, spd: -0.45 },
+    { cx: 2.5, cz: 274, rx: 15, rz: 15, alt: 32.0, spd: 0.58 },
+    { cx: 2.5, cz: 274, rx: 24, rz: 22, alt: 21.5, spd: -0.48 },
+    { cx: 0, cz: 225, rx: 16, rz: 20, alt: 20.5, spd: 0.41 },
+    { cx: 1, cz: -210, rx: 15, rz: 20, alt: 19.2, spd: -0.43 },
+  ];
+
+  gullRoutes.forEach((gr, idx) => {
+    const gg = new THREE.Group();
+    const gBody = new THREE.Mesh(gullBodyGeo, gullWhiteMat);
+    const gBeak = new THREE.Mesh(
+      new THREE.ConeGeometry(0.022, 0.1, 6).rotateX(Math.PI / 2),
+      gullBeakMat,
+    );
+    gBeak.position.set(0, 0.01, 0.29);
+    const gTail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.18), gullWhiteMat);
+    gTail.position.set(0, 0.02, -0.26);
+
+    const leftWing = new THREE.Group();
+    leftWing.position.set(-0.06, 0.04, 0.02);
+    const lwInner = new THREE.Mesh(gullWingGeo, gullSlateMat);
+    lwInner.scale.x = -1;
+    const lwTip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.016, 0.11), gullTipMat);
+    lwTip.position.set(-0.52, 0, -0.1);
+    leftWing.add(lwInner, lwTip);
+
+    const rightWing = new THREE.Group();
+    rightWing.position.set(0.06, 0.04, 0.02);
+    const rwInner = new THREE.Mesh(gullWingGeo, gullSlateMat);
+    const rwTip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.016, 0.11), gullTipMat);
+    rwTip.position.set(0.52, 0, -0.1);
+    rightWing.add(rwInner, rwTip);
+
+    gg.add(gBody, gBeak, gTail, leftWing, rightWing);
+    gg.scale.setScalar(1.35);
+    scene.add(gg);
+
+    seagulls.push({
+      group: gg,
+      leftWing,
+      rightWing,
+      centerX: gr.cx,
+      centerZ: gr.cz,
+      radiusX: gr.rx,
+      radiusZ: gr.rz,
+      altitude: gr.alt,
+      angle: idx * 0.9,
+      angularSpeed: gr.spd,
+      flapPhase: idx * 1.4,
+    });
+  });
+
   // Warm streetlamp bounce lights across key plazas including Galata Kulesi Meydanı (capped at 5 unshadowed PointLights)
   const lightZones: [number, number][] = [
     [-205, 0xffaa44],
@@ -3452,6 +4088,8 @@ export function buildIstiklalEnvironment(
   return {
     crates,
     pigeons,
+    cats,
+    seagulls,
     missionBeacon,
   };
 }

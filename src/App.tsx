@@ -41,6 +41,7 @@ const INITIAL_HUD: HudSnapshot = {
   activeMarkerX: MISSIONS[0].startX,
   activeMarkerZ: MISSIONS[0].startZ,
   toastMessage: null,
+  npcSpeech: null,
 };
 
 export default function App() {
@@ -174,7 +175,7 @@ export default function App() {
           {/* Single Flat Bottom Control Hint */}
           <div className="flex justify-center pb-1">
             <div className="rounded-lg bg-[#140e0a]/78 px-4 py-1.5 text-center text-xs font-medium tracking-wide text-[#f4eadb] shadow-lg">
-              WASD / Joystick Hareket · Sürükle: Etrafa Bak · C: Kamera Sıfırla · E Etkileşim · Shift Koşu · Space Zıpla
+              WASD / Joystick Hareket · Sürükle: Etrafa Bak · Çift Tıkla: Zıpla · E: Etkileşim · C: Kamera Sıfırla
             </div>
           </div>
         </div>
@@ -195,8 +196,6 @@ export default function App() {
           />
           <TouchJoystick
             onMove={(dx, dz) => engineRef.current?.setTouchJoystick(dx, dz)}
-            onSprint={(active) => engineRef.current?.setTouchSprint(active)}
-            onJump={() => engineRef.current?.triggerAction('jump')}
             onInteract={() => engineRef.current?.triggerAction('interact')}
             hasInteractPrompt={Boolean(hud.activePrompt)}
           />

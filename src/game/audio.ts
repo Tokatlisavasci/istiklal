@@ -25,6 +25,7 @@ export class IstiklalAudio {
   private oudTimer = 0;
   private oudStep = 0;
   private ferryTimer = 14;
+  private seagullTimer = 9;
 
   public unlock(): void {
     this.unlocked = true;
@@ -212,6 +213,13 @@ export class IstiklalAudio {
       this.ferryTimer = 24 + Math.random() * 14;
       this.playDistantFerryHorn();
     }
+
+    // Occasional overhead Bosphorus seagull call
+    this.seagullTimer -= dt;
+    if (this.seagullTimer <= 0) {
+      this.seagullTimer = 12 + Math.random() * 10;
+      this.playSeagullCry();
+    }
   }
 
   private playAmbientOudNote(proximity: number): void {
@@ -264,6 +272,69 @@ export class IstiklalAudio {
       gain.connect(this.masterAmbGain!);
       osc.start(now);
       osc.stop(now + 2.05);
+    });
+  }
+
+  private playSeagullCry(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterAmbGain) return;
+    const now = ctx.currentTime;
+    [0, 0.24].forEach((offset, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1450 - idx * 140, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(920, now + offset + 0.16);
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.linearRampToValueAtTime(0.014, now + offset + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + offset + 0.17);
+      osc.connect(gain);
+      gain.connect(this.masterAmbGain!);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.18);
+    });
+  }
+
+  public playCatMeow(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(540, now);
+    osc.frequency.linearRampToValueAtTime(760, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(460, now + 0.28);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.055, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.31);
+  }
+
+  public playNpcMurmur(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const base = 180 + Math.random() * 90;
+    [0, 0.09].forEach((offset, idx) => {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(base * (idx === 0 ? 1 : 1.14), now + offset);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.9, now + offset + 0.08);
+      filter.type = 'lowpass';
+      filter.frequency.value = 620;
+      gain.gain.setValueAtTime(0.03, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.09);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.1);
     });
   }
 
