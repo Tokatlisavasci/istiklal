@@ -5,6 +5,7 @@ import {
   CharacterRig,
   CrateEntity,
   NpcEntity,
+  PigeonEntity,
   TramRig,
   buildCharacterRig,
   buildIstiklalEnvironment,
@@ -27,6 +28,7 @@ import {
   clampAndSlidePosition,
   createInitialResources,
   createInitialTram,
+  getIstiklalDistrict,
   isInsideSafePassage,
   purchaseShopItem,
   updateTramState,
@@ -88,7 +90,7 @@ export class IstiklalEngine {
   private playerX = -3.2;
   private playerY = 0;
   private playerVy = 0;
-  private playerZ = -74;
+  private playerZ = -204;
   private playerYaw = 0; // 0 = facing +Z (south toward Galatasaray & Galata Tower)
   private playerWalkPhase = 0;
   private playerSquashX = 1;
@@ -105,6 +107,7 @@ export class IstiklalEngine {
   private tramBellCooldown = 0;
 
   private crates: CrateEntity[] = [];
+  private pigeons: PigeonEntity[] = [];
   private npcs: NpcEntity[] = [];
   private missionBeacon!: THREE.Group;
 
@@ -125,10 +128,15 @@ export class IstiklalEngine {
   private touchMoveZ = 0;
   private touchSprint = false;
   private interactQueued = false;
+  private lookPointerId: number | null = null;
+  private lookLastX = 0;
+  private lookLastY = 0;
 
   // Camera state
-  private camPos = new THREE.Vector3(-4, 4.5, -84);
-  private camLook = new THREE.Vector3(0, 1.5, -55);
+  private cameraYaw = 0;
+  private cameraPitch = 0.24;
+  private camPos = new THREE.Vector3(-4, 4.5, -214);
+  private camLook = new THREE.Vector3(0, 1.5, -180);
   private titleTourTime = 0;
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks) {
@@ -182,19 +190,20 @@ export class IstiklalEngine {
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
+    this.renderer.domElement.style.touchAction = 'none';
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     const horizonColor = new THREE.Color(0x3a2a38);
     this.scene.background = horizonColor;
-    this.scene.fog = new THREE.FogExp2(0x3a2a38, 0.0072);
+    this.scene.fog = new THREE.FogExp2(0x3a2a38, 0.0042);
 
-    this.camera = new THREE.PerspectiveCamera(58, width / height, 0.2, 420);
+    this.camera = new THREE.PerspectiveCamera(58, width / height, 0.2, 680);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
 
     // Procedural Istanbul Golden-Hour / Twilight Sky Dome
-    const skyGeo = new THREE.SphereGeometry(240, 28, 18);
+    const skyGeo = new THREE.SphereGeometry(360, 28, 18);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -291,23 +300,26 @@ export class IstiklalEngine {
       this.isSoftwareGl,
     );
     this.crates = envResult.crates;
+    this.pigeons = envResult.pigeons;
     this.missionBeacon = envResult.missionBeacon;
 
     // Build Nostalgic Tram
     this.tramRig = buildNostalgicTram(this.textures);
     this.scene.add(this.tramRig.group);
 
-    // Build Protagonist
+    // Build Protagonist (sculpted coat, mustard-gold scarf & leather satchel)
     this.playerRig = buildCharacterRig({
       coatColor: 0x29384d,
       pantsColor: 0x1e2024,
       accentColor: 0xeab308,
+      hairStyle: 'parted',
+      hasScarf: true,
       hasSatchel: true,
       contactShadowMap: this.textures.contactShadowMap,
     });
     this.scene.add(this.playerRig.group);
 
-    // Build NPCs (8 strolling pedestrians, 1 mission courier, 3 Pera rival patrollers)
+    // Build lively İstiklal crowd (36 strolling pedestrians, 14 seated cafe/bench NPCs, courier & rivals)
     this.spawnNpcs();
 
     // Build Pooled Particle Ring Buffer
@@ -351,17 +363,46 @@ export class IstiklalEngine {
   }
 
   private spawnNpcs(): void {
-    const pedPalette = [0x475569, 0x7c2d12, 0x065f46, 0x6b21a8, 0x854d0e];
-    for (let i = 0; i < 8; i++) {
+    const pedPalette = [
+      0x3b4859, 0x6d3020, 0x1f4e3d, 0x4c2d5e, 0x7c5a32, 0x1f3654, 0x5c2334,
+      0x3a4236, 0x8c735b, 0x26262a,
+    ];
+    const scarfPalette = [0xc2410c, 0xd97706, 0x0f766e, 0xe2e8f0, 0x991b1b];
+    const skinPalette = [0xe4b898, 0xdcb08e, 0xebc5a8, 0xc99672];
+    const hairPalette = [0x1c1512, 0x38251a, 0x523928, 0x141416, 0x6b5a4d];
+    const hatModes: ('fedora' | 'kasket' | 'beanie' | 'hijab' | undefined)[] = [
+      undefined,
+      'kasket',
+      'hijab',
+      undefined,
+      'beanie',
+      undefined,
+      'hijab',
+      'fedora',
+      undefined,
+    ];
+    const hairStyles: ('short' | 'parted' | 'bun')[] = ['short', 'parted', 'bun'];
+
+    // 36 Diverse Strolling İstiklal Pedestrians from Taksim (-220) to Galata Meydanı (+252)
+    for (let i = 0; i < 36; i++) {
       const rig = buildCharacterRig({
         coatColor: pedPalette[i % pedPalette.length],
-        pantsColor: 0x1f2937,
-        accentColor: 0xe2e8f0,
+        pantsColor: i % 3 === 0 ? 0x232326 : i % 3 === 1 ? 0x1e293b : 0x332b24,
+        accentColor: scarfPalette[i % scarfPalette.length],
+        skinColor: skinPalette[i % skinPalette.length],
+        hairColor: hairPalette[i % hairPalette.length],
+        hatStyle: hatModes[i % hatModes.length],
+        hairStyle: hairStyles[i % hairStyles.length],
+        hasScarf: i % 5 === 0,
+        hasSunglasses: i % 6 === 1,
+        hasToteBag: i % 4 === 2,
+        hasMustache: i % 4 === 1,
+        heightScale: 0.94 + (i % 5) * 0.025,
         contactShadowMap: this.textures.contactShadowMap,
       });
       const side = i % 2 === 0 ? -1 : 1;
-      const x = side * (4.2 + (i % 3) * 1.4);
-      const z = -70 + i * 20;
+      const x = side * (3.6 + (i % 4) * 1.35);
+      const z = -218 + i * 13.4;
       rig.group.position.set(x, 0, z);
       this.scene.add(rig.group);
       this.npcs.push({
@@ -373,13 +414,64 @@ export class IstiklalEngine {
         vx: 0,
         vz: 0,
         yaw: side > 0 ? 0 : Math.PI,
-        walkPhase: i * 1.1,
+        walkPhase: i * 0.9,
         patrolDir: side > 0 ? 1 : -1,
         windupTimer: 0,
         attackCooldown: 0,
         active: true,
       });
     }
+
+    // 14 Seated NPCs on İstiklal Benches & Galata Kulesi Meydanı Bistro Cafés
+    const benchSitters: [number, number, number][] = [
+      [-8.75, -208, Math.PI / 2],
+      [8.75, -192, -Math.PI / 2],
+      [-8.75, -148, Math.PI / 2],
+      [8.75, -104, -Math.PI / 2],
+      [-8.75, -82, Math.PI / 2],
+      [8.75, -46, -Math.PI / 2],
+      [-8.75, -14, Math.PI / 2],
+      [8.75, 14, -Math.PI / 2],
+      [-8.75, 54, Math.PI / 2],
+      [-8.75, 126, Math.PI / 2],
+      [8.75, 198, -Math.PI / 2],
+      [-14.9, 246, Math.PI / 2],
+      [-13.5, 252, -Math.PI / 2],
+      [13.8, 248, Math.PI / 2],
+    ];
+    benchSitters.forEach(([sx, sz, syaw], idx) => {
+      const rig = buildCharacterRig({
+        coatColor: pedPalette[(idx + 2) % pedPalette.length],
+        pantsColor: 0x1e293b,
+        accentColor: scarfPalette[(idx + 1) % scarfPalette.length],
+        skinColor: skinPalette[(idx + 1) % skinPalette.length],
+        hairColor: hairPalette[(idx + 2) % hairPalette.length],
+        hatStyle: idx % 4 === 0 ? 'kasket' : idx % 4 === 1 ? 'hijab' : undefined,
+        hairStyle: hairStyles[(idx + 1) % hairStyles.length],
+        hasScarf: idx % 3 === 0,
+        hasMustache: idx % 5 === 0,
+        seated: true,
+        contactShadowMap: this.textures.contactShadowMap,
+      });
+      rig.group.position.set(sx, 0.06, sz);
+      rig.group.rotation.y = syaw;
+      this.scene.add(rig.group);
+      this.npcs.push({
+        id: 50 + idx,
+        role: 'seated',
+        rig,
+        x: sx,
+        z: sz,
+        vx: 0,
+        vz: 0,
+        yaw: syaw,
+        walkPhase: idx * 0.7,
+        patrolDir: 1,
+        windupTimer: 0,
+        attackCooldown: 0,
+        active: true,
+      });
+    });
 
     // Fleeing Courier (Mission 3)
     const courierRig = buildCharacterRig({
@@ -397,7 +489,7 @@ export class IstiklalEngine {
       role: 'courier',
       rig: courierRig,
       x: 2.5,
-      z: 14,
+      z: 22,
       vx: 0,
       vz: 0,
       yaw: 0,
@@ -410,15 +502,16 @@ export class IstiklalEngine {
 
     // 3 Pera Rival Patrollers (chase when wantedStars > 0)
     const rivalCoords: [number, number][] = [
-      [-5.2, -32],
-      [5.2, 16],
-      [-5.2, 64],
+      [-5.2, -110],
+      [5.2, 24],
+      [-5.2, 160],
     ];
     rivalCoords.forEach(([rx, rz], idx) => {
       const rivalRig = buildCharacterRig({
         coatColor: 0x7f1d1d,
         pantsColor: 0x18181b,
         accentColor: 0xef4444,
+        hasSunglasses: true,
         withTelegraphRing: true,
         contactShadowMap: this.textures.contactShadowMap,
       });
@@ -454,7 +547,7 @@ export class IstiklalEngine {
     this.playerX = -3.2;
     this.playerY = 0;
     this.playerVy = 0;
-    this.playerZ = -74;
+    this.playerZ = -204;
     this.playerYaw = 0;
     this.playerWalkPhase = 0;
     this.playerSquashX = 1;
@@ -474,14 +567,14 @@ export class IstiklalEngine {
       courier.active = false;
       courier.rig.group.visible = false;
       courier.x = 2.5;
-      courier.z = 14;
+      courier.z = 22;
     }
 
     // Reset rival patrollers
     const rivalStarts: [number, number][] = [
-      [-5.2, -32],
-      [5.2, 16],
-      [-5.2, 64],
+      [-5.2, -110],
+      [5.2, 24],
+      [-5.2, 160],
     ];
     let rIdx = 0;
     for (const npc of this.npcs) {
@@ -500,15 +593,17 @@ export class IstiklalEngine {
 
     // Reset crates
     const crateStarts: [number, number][] = [
-      [-5.5, -52],
-      [-6.2, -51.2],
-      [6.0, -40],
+      [-5.8, -172],
+      [-6.5, -171.2],
+      [6.0, -138],
+      [-5.8, -78],
+      [6.4, -40],
       [-5.8, -14],
-      [6.4, 8],
-      [-6.2, 34],
-      [5.8, 46],
-      [-5.5, 72],
-      [5.5, 74],
+      [6.4, 24],
+      [-6.2, 86],
+      [5.8, 128],
+      [-5.5, 178],
+      [5.5, 194],
     ];
     this.crates.forEach((c, i) => {
       const [cx, cz] = crateStarts[i % crateStarts.length];
@@ -521,6 +616,9 @@ export class IstiklalEngine {
 
     this.keysHeld.clear();
     this.interactQueued = false;
+    this.lookPointerId = null;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.24;
 
     if (targetPhase === 'playing') {
       this.camPos.set(this.playerX, 4.2, this.playerZ - 7.5);
@@ -529,8 +627,8 @@ export class IstiklalEngine {
       this.camera.lookAt(this.camLook);
     } else if (targetPhase === 'title') {
       this.titleTourTime = 0;
-      this.camPos.set(0, 5.0, -68);
-      this.camLook.set(0, 2.2, -32);
+      this.camPos.set(1.6, 3.65, -198);
+      this.camLook.set(0, 2.25, -148);
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
     }
@@ -541,13 +639,33 @@ export class IstiklalEngine {
     this.renderer.render(this.scene, this.camera);
   }
 
-  public startGame(): void {
+  public startGame(startZ?: number): void {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
     this.resetWorldState('playing');
+    if (typeof startZ === 'number') {
+      this.playerZ = startZ > 200 ? 232 : startZ;
+      this.playerX = startZ > 200 ? -1.4 : -2.5;
+      if (startZ > 200) {
+        this.cameraPitch = -0.15;
+        this.camPos.set(this.playerX, 1.85, this.playerZ - 9.0);
+        this.camLook.set(1.2, 6.2, 274);
+      } else {
+        this.camPos.set(this.playerX, 4.2, this.playerZ - 7.5);
+        this.camLook.set(this.playerX, 1.5, this.playerZ + 8);
+      }
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
+      this.emitHudSnapshot();
+      this.renderer.render(this.scene, this.camera);
+    }
     this.audio.playTramBell();
-    this.showToast('Taksim Meydanına hoş geldin! İlk görev için işaretçiye git.');
+    this.showToast(
+      typeof startZ === 'number' && startZ > 200
+        ? 'Galata Kulesi Meydanına hoş geldin!'
+        : 'Taksim Meydanına hoş geldin! İlk görev için işaretçiye git.',
+    );
   }
 
   public pauseGame(): void {
@@ -598,6 +716,22 @@ export class IstiklalEngine {
     } else if (kind === 'jump') {
       this.jumpBufferTimer = 0.14;
     }
+  }
+
+  public adjustTouchLook(dx: number, dy: number): void {
+    if (this.phase !== 'playing') return;
+    this.cameraYaw -= dx * 0.0055;
+    this.cameraPitch = THREE.MathUtils.clamp(
+      this.cameraPitch + dy * 0.004,
+      -0.14,
+      0.72,
+    );
+  }
+
+  public resetCameraLook(): void {
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.24;
+    this.emitHudSnapshot();
   }
 
   public buyItem(shopId: ShopId, item: ShopItem): { ok: boolean; message: string } {
@@ -914,8 +1048,19 @@ export class IstiklalEngine {
     }
     this.tramBellCooldown = Math.max(0, this.tramBellCooldown - dt);
 
-    // Update Strolling Pedestrians & Courier & Rivals
+    // Update Strolling & Seated NPCs + Courier + Rivals + Pigeons
     this.updateNpcs(dt);
+    this.updatePigeons(dt);
+
+    // Update Spatial Istanbul Ambient Soundscape
+    this.audio.updateAmbience(dt, {
+      playing: this.phase === 'playing',
+      tramDist: Math.abs(this.playerZ - this.tramState.z),
+      tramSpeed: this.tramState.speed,
+      fountainDist: Math.hypot(this.playerX - 6.8, this.playerZ + 2),
+      musicianDist: Math.hypot(this.playerX + 8.0, this.playerZ - 8),
+      inPassage: isInsideSafePassage(this.playerX, this.playerZ),
+    });
 
     // Update Mission Beacon animation
     const targetCoords = this.getMissionTargetCoords();
@@ -934,10 +1079,10 @@ export class IstiklalEngine {
 
     if (this.phase === 'title') {
       this.titleTourTime += dt;
-      const panZ = -54 + Math.sin(this.titleTourTime * 0.14) * 26;
-      const panX = Math.sin(this.titleTourTime * 0.25) * 2.5;
-      this.camPos.set(panX, 5.0, panZ - 14);
-      this.camLook.set(0, 2.2, panZ + 22);
+      const panZ = -182 + Math.sin(this.titleTourTime * 0.12) * 32;
+      const panX = 1.6 + Math.sin(this.titleTourTime * 0.22) * 1.9;
+      this.camPos.set(panX, 3.65, panZ - 16);
+      this.camLook.set(0, 2.25, panZ + 32);
       this.camera.position.lerp(this.camPos, 1 - Math.exp(-3 * dt));
       this.camera.lookAt(this.camLook);
       return;
@@ -1003,14 +1148,13 @@ export class IstiklalEngine {
         moveZ /= mag;
       }
 
-      // Camera looks along +Z (south toward Galata) so W/Up = +Z, D/Right = -X?
-      // Wait! Let's align camera behind player (camera at z - offset, looking toward +Z):
-      // In right-handed Three.js, when camera is at (x, y, z - 8) looking toward (x, y, z + 6) (+Z):
-      // Forward (+Z) is screen UP! Screen RIGHT is -X! Let's check cross product:
-      // forward = (0, 0, +1), up = (0, 1, 0) => right = forward x up = (0,0,1) x (0,1,0) = (-1, 0, 0)!
-      // YES! Good catch! If camera looks along +Z, screen-right is -X, so moving right (D/ArrowRight) must decrease X!
-      const worldDirX = -moveX;
-      const worldDirZ = moveZ;
+      // Camera-relative movement aligned to 360-degree free-look cameraYaw
+      const forwardX = Math.sin(this.cameraYaw);
+      const forwardZ = Math.cos(this.cameraYaw);
+      const rightX = -Math.cos(this.cameraYaw);
+      const rightZ = Math.sin(this.cameraYaw);
+      const worldDirX = rightX * moveX + forwardX * moveZ;
+      const worldDirZ = rightZ * moveX + forwardZ * moveZ;
 
       const wantsSprint =
         this.keysHeld.has('ShiftLeft') ||
@@ -1110,13 +1254,14 @@ export class IstiklalEngine {
     // Update Crates (kick & slide physics)
     this.updateCrates(dt);
 
-    // Animate Player Rig (gait + squash-and-stretch)
+    // Animate Player Rig (articulated gait + subtle hip bob + torso counter-twist)
     this.playerSquashX = THREE.MathUtils.damp(this.playerSquashX, 1, 12, dt);
     this.playerSquashY = THREE.MathUtils.damp(this.playerSquashY, 1, 12, dt);
 
+    const walkBob = Math.abs(Math.sin(this.playerWalkPhase)) * 0.045;
     this.playerRig.group.position.set(
       this.playerX,
-      this.playerY,
+      this.playerY + (this.playerY <= 0.02 ? walkBob : 0),
       this.playerZ,
     );
     this.playerRig.group.rotation.y = this.playerYaw;
@@ -1127,30 +1272,50 @@ export class IstiklalEngine {
     );
 
     const swing = Math.sin(this.playerWalkPhase) * 0.65;
+    this.playerRig.bodyGroup.rotation.y = -Math.sin(this.playerWalkPhase) * 0.055;
     this.playerRig.leftLeg.rotation.x = swing;
     this.playerRig.rightLeg.rotation.x = -swing;
-    this.playerRig.leftArm.rotation.x = -swing * 0.8;
-    this.playerRig.rightArm.rotation.x = swing * 0.8;
+    this.playerRig.leftArm.rotation.x = -swing * 0.78;
+    this.playerRig.rightArm.rotation.x = swing * 0.78;
 
-    // Camera Follow + Exponential Damping + Wall Pull-in + Trauma Shake
-    const desiredCamX = THREE.MathUtils.clamp(
-      this.playerX * 0.72,
-      -9.2,
-      9.2,
+    // 360° Free-Look Orbit Camera + Street Wall Safety Clamp + Trauma Shake
+    const inGalataPlaza = this.playerZ > 220;
+    const orbitDist = inGalataPlaza ? 8.8 : 7.6;
+    const cosPitch = Math.cos(this.cameraPitch);
+    let desiredCamX =
+      this.playerX - Math.sin(this.cameraYaw) * cosPitch * orbitDist;
+    let desiredCamZ =
+      this.playerZ - Math.cos(this.cameraYaw) * cosPitch * orbitDist;
+    const desiredCamY = Math.max(
+      0.95,
+      1.6 + this.playerY * 0.45 + Math.sin(this.cameraPitch) * orbitDist,
     );
-    const desiredCamZ = Math.max(
+
+    // Prevent camera from clipping behind İstiklal avenue building facades
+    if (desiredCamZ < 226 && !isInsideSafePassage(this.playerX, this.playerZ)) {
+      desiredCamX = THREE.MathUtils.clamp(desiredCamX, -10.3, 10.3);
+    } else {
+      desiredCamX = THREE.MathUtils.clamp(desiredCamX, -17.5, 17.5);
+    }
+    desiredCamZ = THREE.MathUtils.clamp(
+      desiredCamZ,
       WORLD_BOUNDS.minZ + 1.5,
-      this.playerZ - 7.8,
+      WORLD_BOUNDS.maxZ + 18,
     );
-    const desiredCamY = 4.4 + this.playerY * 0.45;
 
-    const dampFactor = 1 - Math.exp(-8.5 * dt);
+    const dampFactor = 1 - Math.exp(-9.5 * dt);
     this.camPos.x = THREE.MathUtils.lerp(this.camPos.x, desiredCamX, dampFactor);
     this.camPos.y = THREE.MathUtils.lerp(this.camPos.y, desiredCamY, dampFactor);
     this.camPos.z = THREE.MathUtils.lerp(this.camPos.z, desiredCamZ, dampFactor);
 
-    _vec3A.set(this.playerX, 1.55 + this.playerY * 0.5, this.playerZ + 6.5);
-    this.camLook.lerp(_vec3A, 1 - Math.exp(-10 * dt));
+    const galataLookLift =
+      inGalataPlaza && Math.abs(this.cameraYaw) < 0.7 ? 2.45 : 0;
+    _vec3A.set(
+      this.playerX + Math.sin(this.cameraYaw) * 2.4,
+      1.58 + this.playerY * 0.5 + galataLookLift,
+      this.playerZ + Math.cos(this.cameraYaw) * 2.4,
+    );
+    this.camLook.lerp(_vec3A, 1 - Math.exp(-11 * dt));
 
     this.trauma = Math.max(0, this.trauma - 1.8 * dt);
     const shake = this.trauma * this.trauma * 0.45;
@@ -1231,25 +1396,29 @@ export class IstiklalEngine {
     for (const npc of this.npcs) {
       if (!npc.active) continue;
 
+      if (npc.role === 'seated') {
+        npc.walkPhase += dt * 1.4;
+        npc.rig.head.rotation.y = Math.sin(npc.walkPhase * 0.7) * 0.18;
+        continue;
+      }
+
       if (npc.role === 'pedestrian') {
-        const speed = 1.65;
+        const speed = 1.45 + (npc.id % 4) * 0.2;
         npc.z += npc.patrolDir * speed * dt;
-        if (npc.z > 82) npc.patrolDir = -1;
-        if (npc.z < -82) npc.patrolDir = 1;
+        if (npc.z > 256) npc.patrolDir = -1;
+        if (npc.z < -222) npc.patrolDir = 1;
         npc.yaw = npc.patrolDir > 0 ? 0 : Math.PI;
         npc.walkPhase += speed * dt * 2.2;
       } else if (npc.role === 'courier') {
-        // Fleeing courier runs toward Tünel Square, weaving slightly
         const distToPlayer = Math.hypot(
           npc.x - this.playerX,
           npc.z - this.playerZ,
         );
-        const speed = distToPlayer < 16 ? 5.6 : 2.8;
-        if (npc.z < 82) {
+        const speed = distToPlayer < 18 ? 6.2 : 3.4;
+        if (npc.z < 212) {
           npc.z += speed * dt;
-          npc.x = Math.sin(npc.z * 0.15) * 4.5;
+          npc.x = Math.sin(npc.z * 0.12) * 4.5;
         } else {
-          // Loops back slightly around Tünel Plaza so player can still catch them
           npc.x = Math.sin(performance.now() * 0.002) * 5.5;
         }
         npc.yaw = 0;
@@ -1264,11 +1433,10 @@ export class IstiklalEngine {
           this.phase === 'playing' &&
           this.resources.wantedStars > 0 &&
           !isInsideSafePassage(this.playerX, this.playerZ) &&
-          dist < 30;
+          dist < 36;
 
         if (shouldChase && !this.onTram) {
           if (npc.windupTimer > 0) {
-            // Telegraph windup before lunge
             npc.windupTimer -= dt;
             if (npc.rig.telegraphRing) {
               (
@@ -1311,19 +1479,56 @@ export class IstiklalEngine {
             ).opacity = 0;
           }
           npc.z += npc.patrolDir * 1.4 * dt;
-          if (npc.z > 75 || npc.z < -75) npc.patrolDir *= -1;
+          if (npc.z > 205 || npc.z < -205) npc.patrolDir *= -1;
           npc.yaw = npc.patrolDir > 0 ? 0 : Math.PI;
           npc.walkPhase += 1.4 * dt * 2.0;
         }
       }
 
-      npc.rig.group.position.set(npc.x, 0, npc.z);
+      const npcBob = Math.abs(Math.sin(npc.walkPhase)) * 0.035;
+      npc.rig.group.position.set(npc.x, npcBob, npc.z);
       npc.rig.group.rotation.y = npc.yaw;
       const swing = Math.sin(npc.walkPhase) * 0.55;
+      npc.rig.bodyGroup.rotation.y = -Math.sin(npc.walkPhase) * 0.04;
       npc.rig.leftLeg.rotation.x = swing;
       npc.rig.rightLeg.rotation.x = -swing;
       npc.rig.leftArm.rotation.x = -swing * 0.7;
       npc.rig.rightArm.rotation.x = swing * 0.7;
+    }
+  }
+
+  private updatePigeons(dt: number): void {
+    for (const p of this.pigeons) {
+      p.phase += dt * 4.5;
+      const dist = Math.hypot(p.x - this.playerX, p.z - this.playerZ);
+      if (this.phase === 'playing' && dist < 3.0 && p.flightTimer <= 0) {
+        p.flightTimer = 1.6;
+        p.vy = 3.8 + Math.random() * 1.4;
+        this.audio.playPigeonFlutter();
+      }
+      if (p.flightTimer > 0) {
+        p.flightTimer -= dt;
+        p.vy -= 5.2 * dt;
+        p.y = Math.max(0, p.y + p.vy * dt);
+        p.x += Math.cos(p.yaw) * 2.2 * dt;
+        p.z += Math.sin(p.yaw) * 2.2 * dt;
+        p.group.rotation.x = 0.08;
+        const flap = Math.sin(p.phase * 7.5) * 0.85;
+        p.leftWing.rotation.z = -flap;
+        p.rightWing.rotation.z = flap;
+        if (p.flightTimer <= 0) {
+          p.y = 0;
+          p.x = p.baseX;
+          p.z = p.baseZ;
+        }
+      } else {
+        // Gentle pecking bob with tucked wings
+        p.y = 0;
+        p.group.rotation.x = Math.max(0, Math.sin(p.phase)) * 0.28;
+        p.leftWing.rotation.z = 0.55;
+        p.rightWing.rotation.z = -0.55;
+      }
+      p.group.position.set(p.x, p.y, p.z);
     }
   }
 
@@ -1419,6 +1624,8 @@ export class IstiklalEngine {
       playerX: this.playerX,
       playerZ: this.playerZ,
       playerYaw: this.playerYaw,
+      cameraYaw: this.cameraYaw,
+      districtName: getIstiklalDistrict(this.playerZ),
       tramZ: this.tramState.z,
       activeMarkerX: target ? target.x : null,
       activeMarkerZ: target ? target.z : null,
@@ -1507,6 +1714,8 @@ export class IstiklalEngine {
     this.keysHeld.add(e.code);
     if (e.code === 'KeyE') {
       this.interactQueued = true;
+    } else if (e.code === 'KeyC') {
+      this.resetCameraLook();
     } else if (e.code === 'Space') {
       e.preventDefault();
       this.jumpBufferTimer = 0.14;
@@ -1521,11 +1730,41 @@ export class IstiklalEngine {
     this.audio.unlock();
   };
 
+  private onCanvasPointerDown = (e: PointerEvent): void => {
+    this.audio.unlock();
+    if (this.phase !== 'playing') return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    this.lookPointerId = e.pointerId;
+    this.lookLastX = e.clientX;
+    this.lookLastY = e.clientY;
+    try {
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without active pointer capture
+    }
+  };
+
+  private onCanvasPointerMove = (e: PointerEvent): void => {
+    if (this.lookPointerId !== e.pointerId || this.phase !== 'playing') return;
+    const dx = e.clientX - this.lookLastX;
+    const dy = e.clientY - this.lookLastY;
+    this.lookLastX = e.clientX;
+    this.lookLastY = e.clientY;
+    this.adjustTouchLook(dx, dy);
+  };
+
+  private onCanvasPointerUp = (e: PointerEvent): void => {
+    if (this.lookPointerId === e.pointerId) {
+      this.lookPointerId = null;
+    }
+  };
+
   private onBlur = (): void => {
     this.keysHeld.clear();
     this.touchMoveX = 0;
     this.touchMoveZ = 0;
     this.touchSprint = false;
+    this.lookPointerId = null;
   };
 
   private onResize = (): void => {
@@ -1548,6 +1787,13 @@ export class IstiklalEngine {
     window.addEventListener('pointerdown', this.onPointerUnlock);
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('resize', this.onResize);
+    this.renderer.domElement.addEventListener(
+      'pointerdown',
+      this.onCanvasPointerDown,
+    );
+    window.addEventListener('pointermove', this.onCanvasPointerMove);
+    window.addEventListener('pointerup', this.onCanvasPointerUp);
+    window.addEventListener('pointercancel', this.onCanvasPointerUp);
   }
 
   public dispose(): void {
@@ -1559,6 +1805,14 @@ export class IstiklalEngine {
     window.removeEventListener('pointerdown', this.onPointerUnlock);
     window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('resize', this.onResize);
+    this.renderer.domElement.removeEventListener(
+      'pointerdown',
+      this.onCanvasPointerDown,
+    );
+    window.removeEventListener('pointermove', this.onCanvasPointerMove);
+    window.removeEventListener('pointerup', this.onCanvasPointerUp);
+    window.removeEventListener('pointercancel', this.onCanvasPointerUp);
+    this.audio.dispose();
     this.textures.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {

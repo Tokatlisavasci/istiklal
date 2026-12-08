@@ -33,9 +33,11 @@ const INITIAL_HUD: HudSnapshot = {
   elapsedSeconds: 0,
   activePrompt: null,
   playerX: -3.2,
-  playerZ: -74,
+  playerZ: -204,
   playerYaw: 0,
-  tramZ: -48,
+  cameraYaw: 0,
+  districtName: 'Taksim Meydanı',
+  tramZ: -168,
   activeMarkerX: MISSIONS[0].startX,
   activeMarkerZ: MISSIONS[0].startZ,
   toastMessage: null,
@@ -69,7 +71,8 @@ export default function App() {
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
-      engine.startGame();
+      const startZ = params.get('zone') === 'galata' ? 236 : undefined;
+      engine.startGame(startZ);
     }
 
     return () => {
@@ -169,8 +172,10 @@ export default function App() {
           </div>
 
           {/* Single Flat Bottom Control Hint */}
-          <div className="pb-1 text-center text-xs font-medium tracking-wide text-[#e8dccb]/90 hud-text-shadow">
-            WASD / Joystick Hareket · E Etkileşim · Shift Koşu · Space Zıpla · Esc Duraklat
+          <div className="flex justify-center pb-1">
+            <div className="rounded-lg bg-[#140e0a]/78 px-4 py-1.5 text-center text-xs font-medium tracking-wide text-[#f4eadb] shadow-lg">
+              WASD / Joystick Hareket · Sürükle: Etrafa Bak · C: Kamera Sıfırla · E Etkileşim · Shift Koşu · Space Zıpla
+            </div>
           </div>
         </div>
       )}
@@ -186,6 +191,7 @@ export default function App() {
             onTriggerInteract={() =>
               engineRef.current?.triggerAction('interact')
             }
+            onResetCamera={() => engineRef.current?.resetCameraLook()}
           />
           <TouchJoystick
             onMove={(dx, dz) => engineRef.current?.setTouchJoystick(dx, dz)}

@@ -4,12 +4,20 @@ export interface ProceduralTextureSet {
   cobbleMap: THREE.CanvasTexture;
   cobbleRoughnessMap: THREE.CanvasTexture;
   cobbleBump: THREE.CanvasTexture;
+  sidewalkMap: THREE.CanvasTexture;
   facadeWarmMap: THREE.CanvasTexture;
   facadeOchreMap: THREE.CanvasTexture;
+  facadeBrickMap: THREE.CanvasTexture;
   facadeBump: THREE.CanvasTexture;
+  storefrontGlassMap: THREE.CanvasTexture;
+  awningStripeMap: THREE.CanvasTexture;
+  barkMap: THREE.CanvasTexture;
+  barkBump: THREE.CanvasTexture;
+  clockFaceMap: THREE.CanvasTexture;
   tramSideMap: THREE.CanvasTexture;
   woodCrateMap: THREE.CanvasTexture;
   galataStoneMap: THREE.CanvasTexture;
+  galataBump: THREE.CanvasTexture;
   contactShadowMap: THREE.CanvasTexture;
   lampHaloMap: THREE.CanvasTexture;
   dispose: () => void;
@@ -113,18 +121,38 @@ export function createProceduralTextures(
   const cobbleMap = new THREE.CanvasTexture(cobbleCanvas);
   cobbleMap.colorSpace = THREE.SRGBColorSpace;
   cobbleMap.wrapS = cobbleMap.wrapT = THREE.RepeatWrapping;
-  cobbleMap.repeat.set(4, 34);
+  cobbleMap.repeat.set(4, 82);
   cobbleMap.anisotropy = anisotropy;
 
   const cobbleRoughnessMap = new THREE.CanvasTexture(cobbleRoughCanvas);
   cobbleRoughnessMap.wrapS = cobbleRoughnessMap.wrapT = THREE.RepeatWrapping;
-  cobbleRoughnessMap.repeat.set(4, 34);
+  cobbleRoughnessMap.repeat.set(4, 82);
   cobbleRoughnessMap.anisotropy = anisotropy;
 
   const cobbleBump = new THREE.CanvasTexture(cobbleBumpCanvas);
   cobbleBump.wrapS = cobbleBump.wrapT = THREE.RepeatWrapping;
-  cobbleBump.repeat.set(4, 34);
+  cobbleBump.repeat.set(4, 82);
   cobbleBump.anisotropy = anisotropy;
+
+  // 1b. Sidewalk Travertine/Granite Paving Slabs
+  const swCanvas = document.createElement('canvas');
+  swCanvas.width = 256;
+  swCanvas.height = 256;
+  const swCtx = swCanvas.getContext('2d')!;
+  swCtx.fillStyle = '#5c5349';
+  swCtx.fillRect(0, 0, 256, 256);
+  for (let sy = 0; sy < 256; sy += 64) {
+    for (let sx = 0; sx < 256; sx += 64) {
+      const shade = 112 + Math.floor(rand() * 22);
+      swCtx.fillStyle = `rgb(${shade + 6}, ${shade}, ${shade - 8})`;
+      swCtx.fillRect(sx + 2, sy + 2, 60, 60);
+    }
+  }
+  const sidewalkMap = new THREE.CanvasTexture(swCanvas);
+  sidewalkMap.colorSpace = THREE.SRGBColorSpace;
+  sidewalkMap.wrapS = sidewalkMap.wrapT = THREE.RepeatWrapping;
+  sidewalkMap.repeat.set(2, 96);
+  sidewalkMap.anisotropy = anisotropy;
 
   // 2. High-Detail Pera Neo-Classical / Art-Nouveau Facades (1024x1024)
   const buildFacade = (
@@ -283,6 +311,13 @@ export function createProceduralTextures(
     '#ffd18a',
     '#1f4d3a',
   );
+  const facadeBrickMap = buildFacade(
+    '#9e4b3c',
+    '#743429',
+    '#c7b599',
+    '#ffcb78',
+    '#283548',
+  );
 
   // Matching Facade Bump Map for recessed window bays & ashlar joints
   const fbCanvas = document.createElement('canvas');
@@ -384,19 +419,36 @@ export function createProceduralTextures(
   woodCrateMap.colorSpace = THREE.SRGBColorSpace;
   woodCrateMap.anisotropy = anisotropy;
 
-  // 5. Galata Tower Weathered Genoese Stone Masonry Texture
+  // 5. Galata Tower Weathered Genoese Stone Masonry + Relief Bump
   const galataCanvas = document.createElement('canvas');
   galataCanvas.width = 512;
   galataCanvas.height = 512;
   const gCtx = galataCanvas.getContext('2d')!;
-  gCtx.fillStyle = '#6e6154';
+  gCtx.fillStyle = '#483f37';
   gCtx.fillRect(0, 0, 512, 512);
+
+  const galataBumpCanvas = document.createElement('canvas');
+  galataBumpCanvas.width = 512;
+  galataBumpCanvas.height = 512;
+  const gbCtx = galataBumpCanvas.getContext('2d')!;
+  gbCtx.fillStyle = '#383838';
+  gbCtx.fillRect(0, 0, 512, 512);
+
   for (let r = 0; r < 24; r++) {
     const off = (r % 2) * 20;
     for (let c = -1; c < 14; c++) {
-      const sh = 95 + Math.floor(rand() * 35);
-      gCtx.fillStyle = `rgb(${sh + 12}, ${sh + 4}, ${sh - 6})`;
-      gCtx.fillRect(c * 40 + off + 1.5, r * 21.3 + 1.5, 37, 18.3);
+      const x = c * 40 + off + 1.5;
+      const y = r * 21.3 + 1.5;
+      const sh = 96 + Math.floor(rand() * 38);
+      const warm = Math.floor(rand() * 14);
+      gCtx.fillStyle = `rgb(${sh + 12 + warm}, ${sh + 4 + Math.floor(warm * 0.5)}, ${sh - 6})`;
+      gCtx.fillRect(x, y, 37, 18.3);
+      gCtx.fillStyle = 'rgba(255,240,210,0.08)';
+      gCtx.fillRect(x, y, 37, 2);
+
+      const bSh = 160 + Math.floor(rand() * 68);
+      gbCtx.fillStyle = `rgb(${bSh}, ${bSh}, ${bSh})`;
+      gbCtx.fillRect(x + 1, y + 1, 35, 16.3);
     }
   }
   const galataStoneMap = new THREE.CanvasTexture(galataCanvas);
@@ -404,6 +456,187 @@ export function createProceduralTextures(
   galataStoneMap.wrapS = galataStoneMap.wrapT = THREE.RepeatWrapping;
   galataStoneMap.repeat.set(3, 4);
   galataStoneMap.anisotropy = anisotropy;
+
+  const galataBump = new THREE.CanvasTexture(galataBumpCanvas);
+  galataBump.wrapS = galataBump.wrapT = THREE.RepeatWrapping;
+  galataBump.repeat.set(3, 4);
+  galataBump.anisotropy = anisotropy;
+
+  // 5b. Storefront Interior Glazed Display Texture (warm café pendants, pastries, wood shelves)
+  const sfCanvas = document.createElement('canvas');
+  sfCanvas.width = 512;
+  sfCanvas.height = 256;
+  const sfCtx = sfCanvas.getContext('2d')!;
+  const sfGrad = sfCtx.createLinearGradient(0, 0, 0, 256);
+  sfGrad.addColorStop(0, '#1e1510');
+  sfGrad.addColorStop(0.35, '#593618');
+  sfGrad.addColorStop(0.75, '#a6682c');
+  sfGrad.addColorStop(1, '#3d2414');
+  sfCtx.fillStyle = sfGrad;
+  sfCtx.fillRect(0, 0, 512, 256);
+
+  // Back wall wooden display shelves & books/bottles
+  sfCtx.fillStyle = 'rgba(28, 16, 9, 0.72)';
+  sfCtx.fillRect(16, 130, 480, 12);
+  sfCtx.fillRect(16, 178, 480, 14);
+  for (let i = 0; i < 18; i++) {
+    sfCtx.fillStyle = i % 3 === 0 ? '#d9a441' : i % 3 === 1 ? '#8a2be2' : '#9f1239';
+    sfCtx.globalAlpha = 0.42;
+    sfCtx.fillRect(28 + i * 26, 98 + (i % 2) * 8, 16, 32 - (i % 2) * 8);
+    sfCtx.fillRect(28 + i * 26, 146 + ((i + 1) % 2) * 6, 18, 32 - ((i + 1) % 2) * 6);
+  }
+  sfCtx.globalAlpha = 1;
+
+  // Warm brass pendant lights glowing inside window
+  for (const px of [95, 256, 417]) {
+    sfCtx.fillStyle = '#18120e';
+    sfCtx.fillRect(px - 2, 0, 4, 46);
+    sfCtx.fillStyle = '#d4a44a';
+    sfCtx.beginPath();
+    sfCtx.arc(px, 54, 18, Math.PI, 0);
+    sfCtx.fill();
+
+    const pGlow = sfCtx.createRadialGradient(px, 66, 4, px, 66, 78);
+    pGlow.addColorStop(0, 'rgba(255, 236, 185, 0.92)');
+    pGlow.addColorStop(0.35, 'rgba(255, 186, 86, 0.42)');
+    pGlow.addColorStop(1, 'rgba(255, 160, 60, 0)');
+    sfCtx.fillStyle = pGlow;
+    sfCtx.beginPath();
+    sfCtx.arc(px, 66, 78, 0, Math.PI * 2);
+    sfCtx.fill();
+  }
+
+  // Diagonal subtle window reflection streak
+  sfCtx.fillStyle = 'rgba(210, 230, 255, 0.08)';
+  sfCtx.beginPath();
+  sfCtx.moveTo(40, 0);
+  sfCtx.lineTo(130, 0);
+  sfCtx.lineTo(250, 256);
+  sfCtx.lineTo(160, 256);
+  sfCtx.closePath();
+  sfCtx.fill();
+
+  const storefrontGlassMap = new THREE.CanvasTexture(sfCanvas);
+  storefrontGlassMap.colorSpace = THREE.SRGBColorSpace;
+  storefrontGlassMap.wrapS = storefrontGlassMap.wrapT = THREE.RepeatWrapping;
+  storefrontGlassMap.anisotropy = anisotropy;
+
+  // 5c. Tintable Woven Beyoğlu Awning Stripes
+  const awCanvas = document.createElement('canvas');
+  awCanvas.width = 256;
+  awCanvas.height = 128;
+  const awCtx = awCanvas.getContext('2d')!;
+  awCtx.fillStyle = '#f2ead8';
+  awCtx.fillRect(0, 0, 256, 128);
+  for (let x = 0; x < 256; x += 32) {
+    awCtx.fillStyle = (x / 32) % 2 === 0 ? '#6e6a64' : '#f7f2e8';
+    awCtx.fillRect(x, 0, 32, 128);
+  }
+  // Subtle canvas weave threads
+  awCtx.fillStyle = 'rgba(0,0,0,0.06)';
+  for (let y = 0; y < 128; y += 4) {
+    awCtx.fillRect(0, y, 256, 1);
+  }
+  const awningStripeMap = new THREE.CanvasTexture(awCanvas);
+  awningStripeMap.colorSpace = THREE.SRGBColorSpace;
+  awningStripeMap.wrapS = awningStripeMap.wrapT = THREE.RepeatWrapping;
+  awningStripeMap.repeat.set(3, 1);
+  awningStripeMap.anisotropy = anisotropy;
+
+  // 5d. Istanbul Çınar (Plane Tree) Flaking Mottled Bark + Bump
+  const barkCanvas = document.createElement('canvas');
+  barkCanvas.width = 256;
+  barkCanvas.height = 256;
+  const bkCtx = barkCanvas.getContext('2d')!;
+  bkCtx.fillStyle = '#5a4737';
+  bkCtx.fillRect(0, 0, 256, 256);
+
+  const barkBumpCanvas = document.createElement('canvas');
+  barkBumpCanvas.width = 256;
+  barkBumpCanvas.height = 256;
+  const bkbCtx = barkBumpCanvas.getContext('2d')!;
+  bkbCtx.fillStyle = '#909090';
+  bkbCtx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 64; i++) {
+    const px = rand() * 256;
+    const py = rand() * 256;
+    const rw = 16 + rand() * 34;
+    const rh = 24 + rand() * 52;
+    const isLightPatch = rand() > 0.45;
+    bkCtx.fillStyle = isLightPatch ? '#8f836f' : '#423328';
+    bkCtx.beginPath();
+    bkCtx.ellipse(px, py, rw * 0.5, rh * 0.5, (rand() - 0.5) * 0.4, 0, Math.PI * 2);
+    bkCtx.fill();
+
+    const bv = isLightPatch ? 185 : 70;
+    bkbCtx.fillStyle = `rgb(${bv}, ${bv}, ${bv})`;
+    bkbCtx.beginPath();
+    bkbCtx.ellipse(px, py, rw * 0.5, rh * 0.5, 0, 0, Math.PI * 2);
+    bkbCtx.fill();
+  }
+  const barkMap = new THREE.CanvasTexture(barkCanvas);
+  barkMap.colorSpace = THREE.SRGBColorSpace;
+  barkMap.wrapS = barkMap.wrapT = THREE.RepeatWrapping;
+  barkMap.repeat.set(2, 3);
+  barkMap.anisotropy = anisotropy;
+
+  const barkBump = new THREE.CanvasTexture(barkBumpCanvas);
+  barkBump.wrapS = barkBump.wrapT = THREE.RepeatWrapping;
+  barkBump.repeat.set(2, 3);
+  barkBump.anisotropy = anisotropy;
+
+  // 5e. Historic Beyoğlu Tünel Illuminated Clock Face
+  const clkCanvas = document.createElement('canvas');
+  clkCanvas.width = 256;
+  clkCanvas.height = 256;
+  const ckCtx = clkCanvas.getContext('2d')!;
+  ckCtx.fillStyle = '#fff5d8';
+  ckCtx.beginPath();
+  ckCtx.arc(128, 128, 122, 0, Math.PI * 2);
+  ckCtx.fill();
+  ckCtx.strokeStyle = '#3c2a1a';
+  ckCtx.lineWidth = 8;
+  ckCtx.stroke();
+  ckCtx.strokeStyle = '#b48836';
+  ckCtx.lineWidth = 3;
+  ckCtx.beginPath();
+  ckCtx.arc(128, 128, 102, 0, Math.PI * 2);
+  ckCtx.stroke();
+
+  ckCtx.fillStyle = '#1f1610';
+  for (let h = 0; h < 12; h++) {
+    const a = (h / 12) * Math.PI * 2 - Math.PI / 2;
+    const x1 = 128 + Math.cos(a) * 84;
+    const y1 = 128 + Math.sin(a) * 84;
+    const x2 = 128 + Math.cos(a) * 98;
+    const y2 = 128 + Math.sin(a) * 98;
+    ckCtx.lineWidth = h % 3 === 0 ? 6 : 3;
+    ckCtx.beginPath();
+    ckCtx.moveTo(x1, y1);
+    ckCtx.lineTo(x2, y2);
+    ckCtx.stroke();
+  }
+  // Hour and minute hands (approx 18:40 Beyoğlu twilight)
+  ckCtx.strokeStyle = '#15100d';
+  ckCtx.lineWidth = 7;
+  ckCtx.beginPath();
+  ckCtx.moveTo(128, 128);
+  ckCtx.lineTo(106, 178);
+  ckCtx.stroke();
+  ckCtx.lineWidth = 4;
+  ckCtx.beginPath();
+  ckCtx.moveTo(128, 128);
+  ckCtx.lineTo(74, 88);
+  ckCtx.stroke();
+  ckCtx.fillStyle = '#b48836';
+  ckCtx.beginPath();
+  ckCtx.arc(128, 128, 9, 0, Math.PI * 2);
+  ckCtx.fill();
+
+  const clockFaceMap = new THREE.CanvasTexture(clkCanvas);
+  clockFaceMap.colorSpace = THREE.SRGBColorSpace;
+  clockFaceMap.anisotropy = anisotropy;
 
   // 6. Radial Contact Shadow
   const shadowCanvas = document.createElement('canvas');
@@ -436,24 +669,40 @@ export function createProceduralTextures(
     cobbleMap,
     cobbleRoughnessMap,
     cobbleBump,
+    sidewalkMap,
     facadeWarmMap,
     facadeOchreMap,
+    facadeBrickMap,
     facadeBump,
+    storefrontGlassMap,
+    awningStripeMap,
+    barkMap,
+    barkBump,
+    clockFaceMap,
     tramSideMap,
     woodCrateMap,
     galataStoneMap,
+    galataBump,
     contactShadowMap,
     lampHaloMap,
     dispose: () => {
       cobbleMap.dispose();
       cobbleRoughnessMap.dispose();
       cobbleBump.dispose();
+      sidewalkMap.dispose();
       facadeWarmMap.dispose();
       facadeOchreMap.dispose();
+      facadeBrickMap.dispose();
       facadeBump.dispose();
+      storefrontGlassMap.dispose();
+      awningStripeMap.dispose();
+      barkMap.dispose();
+      barkBump.dispose();
+      clockFaceMap.dispose();
       tramSideMap.dispose();
       woodCrateMap.dispose();
       galataStoneMap.dispose();
+      galataBump.dispose();
       contactShadowMap.dispose();
       lampHaloMap.dispose();
     },

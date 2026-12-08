@@ -1,6 +1,12 @@
 export type GamePhase = 'title' | 'playing' | 'paused' | 'gameover';
 
-export type ShopId = 'simitci' | 'kahveci' | 'plakci' | 'lokumcu';
+export type ShopId =
+  | 'simitci'
+  | 'kestaneci'
+  | 'kahveci'
+  | 'plakci'
+  | 'kitapci'
+  | 'lokumcu';
 
 export interface ShopItem {
   id: string;
@@ -11,6 +17,7 @@ export interface ShopItem {
   restoreStamina: number;
   clearHeat?: boolean;
   speedBoostSec?: number;
+  respectBonus?: number;
   missionTag?: string;
 }
 
@@ -92,28 +99,37 @@ export interface HudSnapshot {
   elapsedSeconds: number;
   activePrompt: {
     label: string;
-    actionType: 'shop' | 'mission_start' | 'mission_complete' | 'tram' | 'fountain' | 'musician';
+    actionType:
+      | 'shop'
+      | 'mission_start'
+      | 'mission_complete'
+      | 'tram'
+      | 'fountain'
+      | 'musician';
     targetId: string;
   } | null;
   playerX: number;
   playerZ: number;
   playerYaw: number;
+  cameraYaw: number;
+  districtName: string;
   tramZ: number;
   activeMarkerX: number | null;
   activeMarkerZ: number | null;
   toastMessage: string | null;
 }
 
+// ~500m realistic Beyoğlu / İstiklal Caddesi corridor from Taksim Meydanı to Galata Meydanı
 export const WORLD_BOUNDS = {
-  minX: -18,
-  maxX: 18,
-  minZ: -96,
-  maxZ: 96,
-  avenueHalfWidth: 11.2,
+  minX: -19,
+  maxX: 19,
+  minZ: -240,
+  maxZ: 264,
+  avenueHalfWidth: 11.4,
   tramTrackHalfWidth: 1.5,
-  tramStopNorthZ: -78,
+  tramStopNorthZ: -214,
   tramStopMidZ: 0,
-  tramStopSouthZ: 78,
+  tramStopSouthZ: 214,
 };
 
 export const SHOPS: ShopDef[] = [
@@ -121,8 +137,8 @@ export const SHOPS: ShopDef[] = [
     id: 'simitci',
     name: 'Taksim Simitçisi',
     subtitle: 'Sıcak Fırın & Çay Ocağı',
-    x: -7.2,
-    z: -66,
+    x: -7.5,
+    z: -190,
     accentColor: '#d97706',
     items: [
       {
@@ -149,6 +165,33 @@ export const SHOPS: ShopDef[] = [
         price: 35,
         healHp: 25,
         restoreStamina: 55,
+      },
+    ],
+  },
+  {
+    id: 'kestaneci',
+    name: 'Beyoğlu Kestanecisi',
+    subtitle: 'Közde Kestane & Süt Mısır',
+    x: 7.5,
+    z: -124,
+    accentColor: '#b91c1c',
+    items: [
+      {
+        id: 'koz_kestane',
+        name: 'Közde Kestane Kebap',
+        description: '+45 Can ve +45 Enerji yeniler',
+        price: 35,
+        healHp: 45,
+        restoreStamina: 45,
+      },
+      {
+        id: 'sut_misir',
+        name: 'Tereyağlı Haşlama Mısır',
+        description: '+30 Enerji ve 10 sn Hız Desteği',
+        price: 25,
+        healHp: 20,
+        restoreStamina: 30,
+        speedBoostSec: 10,
       },
     ],
   },
@@ -184,16 +227,17 @@ export const SHOPS: ShopDef[] = [
     name: 'Beyoğlu Plak & Antik',
     subtitle: 'Nadir 45likler & Tılsımlar',
     x: 8.0,
-    z: 28,
+    z: 48,
     accentColor: '#be123c',
     items: [
       {
         id: 'anadolu_plak',
         name: 'Anadolu Rock 45lik Plak',
-        description: 'Nadir Pera koleksiyon plağı',
+        description: 'Nadir Pera koleksiyon plağı (+40 Saygınlık)',
         price: 60,
         healHp: 10,
         restoreStamina: 20,
+        respectBonus: 40,
         missionTag: 'vinyl_collect',
       },
       {
@@ -208,11 +252,39 @@ export const SHOPS: ShopDef[] = [
     ],
   },
   {
+    id: 'kitapci',
+    name: 'Pera Sahaf & Kitabevi',
+    subtitle: 'Eski Baskılar & Beyoğlu Haritaları',
+    x: -8.0,
+    z: 108,
+    accentColor: '#1d4ed8',
+    items: [
+      {
+        id: 'beyoglu_rehberi',
+        name: 'Tarihi Beyoğlu Rehberi',
+        description: '+65 Saygınlık ve tam Enerji yeniler',
+        price: 50,
+        healHp: 10,
+        restoreStamina: 100,
+        respectBonus: 65,
+      },
+      {
+        id: 'pera_romani',
+        name: 'İlk Baskı Pera Romanı',
+        description: '+110 Saygınlık kazandırır',
+        price: 85,
+        healHp: 20,
+        restoreStamina: 30,
+        respectBonus: 110,
+      },
+    ],
+  },
+  {
     id: 'lokumcu',
     name: 'Asmalı Lokum & Tatlı',
     subtitle: 'Güllü & Fıstıklı Çeşitler',
     x: -8.0,
-    z: 60,
+    z: 164,
     accentColor: '#059669',
     items: [
       {
@@ -241,12 +313,13 @@ export const MISSIONS: MissionDef[] = [
     id: 'm1_simit_pasaj',
     stepNumber: 1,
     title: 'Çiçek Pasajı Siparişi',
-    objective: 'Taksim Simitçisinden Sıcak Simit al ve Çiçek Pasajı girişine ulaştır.',
+    objective:
+      'Taksim Simitçisinden Sıcak Simit al ve Çiçek Pasajı girişine ulaştır.',
     giverName: 'Taksim Fırıncı Kemal',
     startX: -4.8,
-    startZ: -71,
-    targetX: -12.5,
-    targetZ: -12,
+    startZ: -196,
+    targetX: -12.8,
+    targetZ: -62,
     targetLabel: 'Çiçek Pasajı Ustası',
     rewardCash: 150,
     rewardRespect: 120,
@@ -255,67 +328,74 @@ export const MISSIONS: MissionDef[] = [
   {
     id: 'm2_kayip_plak',
     stepNumber: 2,
-    title: 'Atlas Pasajında Kayıp Plak',
-    objective: 'Atlas Pasajı avlusundan nadir plağı al ve Beyoğlu Plakçıya teslim et.',
+    title: 'St. Antuan & Atlas Plakları',
+    objective:
+      'Atlas Pasajı avlusundan nadir plağı al ve St. Antuan avlusundaki koleksiyonere götür.',
     giverName: 'Plakçı Selim',
-    startX: 5.5,
-    startZ: 24,
-    targetX: 13.0,
-    targetZ: 18,
-    targetLabel: 'Atlas Pasajı Kayıp Kutu',
-    rewardCash: 220,
-    rewardRespect: 180,
+    startX: 5.8,
+    startZ: 44,
+    targetX: 13.5,
+    targetZ: 72,
+    targetLabel: 'St. Antuan Koleksiyoneri',
+    rewardCash: 240,
+    rewardRespect: 200,
   },
   {
     id: 'm3_tramvay_takibi',
     stepNumber: 3,
     title: 'Nostaljik Tramvay Takibi',
-    objective: 'Tramvayla veya koşarak Tünel Meydanındaki kaçak kuryeyi yakala!',
+    objective:
+      'Tramvayla veya koşarak Tünel yönündeki kaçak kuryeyi yakala!',
     giverName: 'Galatasaray Muhbiri',
     startX: -5.5,
-    startZ: 2,
+    startZ: 4,
     targetX: 0,
-    targetZ: 74,
+    targetZ: 206,
     targetLabel: 'Kaçak Kurye (Tünel)',
-    rewardCash: 300,
-    rewardRespect: 260,
+    rewardCash: 320,
+    rewardRespect: 280,
     spawnsCourier: true,
   },
   {
     id: 'm4_kule_mektubu',
     stepNumber: 4,
-    title: 'Pera Ustasına Son Mektup',
-    objective: 'Pera çetesinden sıyrılarak mühürlü mektubu Tünel Terasına ulaştır.',
+    title: 'Tünel & Galata Emaneti',
+    objective:
+      'Pera çetesinden sıyrılarak mühürlü mektubu Tünel Meydanına ulaştır.',
     giverName: 'Asmalımescit Eskisi',
-    startX: -12.5,
-    startZ: 58,
+    startX: -12.8,
+    startZ: 148,
     targetX: 0,
-    targetZ: 88,
-    targetLabel: 'Tünel Galata Terası',
-    rewardCash: 500,
-    rewardRespect: 440,
+    targetZ: 222,
+    targetLabel: 'Tünel Füniküler Terası',
+    rewardCash: 550,
+    rewardRespect: 480,
     raisesHeatTo: 2,
   },
 ];
 
-// Side passage cutouts leave open corridors in the west/east facades:
-// West facade blocks leave openings at Çiçek Pasajı (z: -17..-7) and Asmalımescit (z: 53..63)
-// East facade blocks leave opening at Atlas Pasajı (z: 13..23)
+// Side passage & courtyard cutouts along the 480m Istiklal corridor:
+// West passages: Çiçek Pasajı (z: -68..-56), Asmalımescit (z: 142..154)
+// East passages: Atlas Pasajı (z: 30..42), St. Antuan Kilisesi Avlusu (z: 66..78)
 export const BUILDING_COLLIDERS: AabbObstacle[] = [
-  // West side facade segments (x: -24 to -11.4)
-  { id: 'west_north', minX: -24, maxX: -11.4, minZ: -96, maxZ: -17 },
-  { id: 'west_cicek_back', minX: -24, maxX: -16.5, minZ: -17, maxZ: -7 },
-  { id: 'west_mid', minX: -24, maxX: -11.4, minZ: -7, maxZ: 53 },
-  { id: 'west_asmali_back', minX: -24, maxX: -16.5, minZ: 53, maxZ: 63 },
-  { id: 'west_south', minX: -24, maxX: -11.4, minZ: 63, maxZ: 96 },
+  // West facade segments (x: -25 to -11.4), opening into Galata Meydanı past z = 228
+  { id: 'west_north', minX: -25, maxX: -11.4, minZ: -240, maxZ: -68 },
+  { id: 'west_cicek_back', minX: -25, maxX: -17.0, minZ: -68, maxZ: -56 },
+  { id: 'west_mid', minX: -25, maxX: -11.4, minZ: -56, maxZ: 142 },
+  { id: 'west_asmali_back', minX: -25, maxX: -17.0, minZ: 142, maxZ: 154 },
+  { id: 'west_south', minX: -25, maxX: -11.4, minZ: 154, maxZ: 228 },
 
-  // East side facade segments (x: 11.4 to 24)
-  { id: 'east_north', minX: 11.4, maxX: 24, minZ: -96, maxZ: 13 },
-  { id: 'east_atlas_back', minX: 16.5, maxX: 24, minZ: 13, maxZ: 23 },
-  { id: 'east_south', minX: 11.4, maxX: 24, minZ: 23, maxZ: 96 },
+  // East facade segments (x: 11.4 to 25), opening into Galata Meydanı past z = 228
+  { id: 'east_north', minX: 11.4, maxX: 25, minZ: -240, maxZ: 30 },
+  { id: 'east_atlas_back', minX: 17.0, maxX: 25, minZ: 30, maxZ: 42 },
+  { id: 'east_mid', minX: 11.4, maxX: 25, minZ: 42, maxZ: 66 },
+  { id: 'east_antuan_back', minX: 17.5, maxX: 25, minZ: 66, maxZ: 78 },
+  { id: 'east_south', minX: 11.4, maxX: 25, minZ: 78, maxZ: 228 },
 
   // Taksim Republic Monument plinth at north end
-  { id: 'taksim_monument', minX: -3.2, maxX: 3.2, minZ: -95.5, maxZ: -89.5 },
+  { id: 'taksim_monument', minX: -3.8, maxX: 3.8, minZ: -236, maxZ: -228 },
+  // Galata Tower stone base perimeter at south plaza
+  { id: 'galata_tower_base', minX: -6.5, maxX: 11.5, minZ: 263, maxZ: 282 },
 ];
 
 export function createInitialResources(): PlayerResources {
@@ -324,7 +404,7 @@ export function createInitialResources(): PlayerResources {
     maxHp: 100,
     stamina: 100,
     maxStamina: 100,
-    cash: 120,
+    cash: 140,
     respect: 0,
     wantedStars: 0,
     heatTimer: 0,
@@ -335,7 +415,7 @@ export function createInitialResources(): PlayerResources {
 
 export function createInitialTram(): TramState {
   return {
-    z: -48,
+    z: -168,
     direction: 1,
     speed: 0,
     stopTimer: 0,
@@ -360,7 +440,6 @@ export function resolveCircleRectCollision(
     return { x, z, collided: false };
   }
 
-  // Circle center is inside the rectangle
   if (distSq < 1e-6) {
     const leftPen = Math.abs(x - rect.minX);
     const rightPen = Math.abs(rect.maxX - x);
@@ -388,8 +467,14 @@ export function clampAndSlidePosition(
   radius = 0.55,
   obstacles: AabbObstacle[] = BUILDING_COLLIDERS,
 ): { x: number; z: number } {
-  let nx = Math.max(WORLD_BOUNDS.minX + radius, Math.min(WORLD_BOUNDS.maxX - radius, x));
-  let nz = Math.max(WORLD_BOUNDS.minZ + radius, Math.min(WORLD_BOUNDS.maxZ - radius, z));
+  let nx = Math.max(
+    WORLD_BOUNDS.minX + radius,
+    Math.min(WORLD_BOUNDS.maxX - radius, x),
+  );
+  let nz = Math.max(
+    WORLD_BOUNDS.minZ + radius,
+    Math.min(WORLD_BOUNDS.maxZ - radius, z),
+  );
 
   for (let pass = 0; pass < 2; pass++) {
     for (const obs of obstacles) {
@@ -399,14 +484,20 @@ export function clampAndSlidePosition(
     }
   }
 
-  nx = Math.max(WORLD_BOUNDS.minX + radius, Math.min(WORLD_BOUNDS.maxX - radius, nx));
-  nz = Math.max(WORLD_BOUNDS.minZ + radius, Math.min(WORLD_BOUNDS.maxZ - radius, nz));
+  nx = Math.max(
+    WORLD_BOUNDS.minX + radius,
+    Math.min(WORLD_BOUNDS.maxX - radius, nx),
+  );
+  nz = Math.max(
+    WORLD_BOUNDS.minZ + radius,
+    Math.min(WORLD_BOUNDS.maxZ - radius, nz),
+  );
   return { x: nx, z: nz };
 }
 
 export function updateTramState(tram: TramState, dt: number): TramState {
   const next = { ...tram };
-  const maxSpeed = 8.2;
+  const maxSpeed = 10.5;
 
   if (next.stopTimer > 0) {
     next.stopTimer = Math.max(0, next.stopTimer - dt);
@@ -418,20 +509,21 @@ export function updateTramState(tram: TramState, dt: number): TramState {
   next.doorsOpen = false;
   const stops = [
     WORLD_BOUNDS.tramStopNorthZ,
+    -110, // Ağa Camii / Demirören Stop
     WORLD_BOUNDS.tramStopMidZ,
+    105, // Odakule / St. Antuan Stop
     WORLD_BOUNDS.tramStopSouthZ,
   ];
 
-  // Approach deceleration near stations
   let desiredSpeed = maxSpeed;
   for (const stopZ of stops) {
     const distAhead = (stopZ - next.z) * next.direction;
-    if (distAhead > 0 && distAhead < 8) {
-      desiredSpeed = Math.max(1.8, (distAhead / 8) * maxSpeed);
+    if (distAhead > 0 && distAhead < 10) {
+      desiredSpeed = Math.max(2.0, (distAhead / 10) * maxSpeed);
     }
   }
 
-  const accel = 5.5;
+  const accel = 6.2;
   if (next.speed < desiredSpeed) {
     next.speed = Math.min(desiredSpeed, next.speed + accel * dt);
   } else {
@@ -441,10 +533,11 @@ export function updateTramState(tram: TramState, dt: number): TramState {
   const prevZ = next.z;
   next.z += next.direction * next.speed * dt;
 
-  // Trigger station stop when crossing a stop line
   for (const stopZ of stops) {
-    const crossedForward = next.direction === 1 && prevZ < stopZ && next.z >= stopZ;
-    const crossedBackward = next.direction === -1 && prevZ > stopZ && next.z <= stopZ;
+    const crossedForward =
+      next.direction === 1 && prevZ < stopZ && next.z >= stopZ;
+    const crossedBackward =
+      next.direction === -1 && prevZ > stopZ && next.z <= stopZ;
     if (crossedForward || crossedBackward) {
       next.z = stopZ;
       next.speed = 0;
@@ -485,7 +578,11 @@ export function purchaseShopItem(
     ...resources,
     cash: resources.cash - item.price,
     hp: Math.min(resources.maxHp, resources.hp + item.healHp),
-    stamina: Math.min(resources.maxStamina, resources.stamina + item.restoreStamina),
+    stamina: Math.min(
+      resources.maxStamina,
+      resources.stamina + item.restoreStamina,
+    ),
+    respect: resources.respect + (item.respectBonus ?? 0),
     speedBoostTimer: item.speedBoostSec
       ? Math.max(resources.speedBoostTimer, item.speedBoostSec)
       : resources.speedBoostTimer,
@@ -524,10 +621,11 @@ export function applyHeatDecay(
 }
 
 export function isInsideSafePassage(x: number, z: number): boolean {
-  const inCicek = x < -11.4 && z >= -17 && z <= -7;
-  const inAsmali = x < -11.4 && z >= 53 && z <= 63;
-  const inAtlas = x > 11.4 && z >= 13 && z <= 23;
-  return inCicek || inAsmali || inAtlas;
+  const inCicek = x < -11.4 && z >= -68 && z <= -56;
+  const inAsmali = x < -11.4 && z >= 142 && z <= 154;
+  const inAtlas = x > 11.4 && z >= 30 && z <= 42;
+  const inAntuan = x > 11.4 && z >= 66 && z <= 78;
+  return inCicek || inAsmali || inAtlas || inAntuan;
 }
 
 export function canCompleteMission(
@@ -548,3 +646,15 @@ export function canCompleteMission(
   }
   return { ready: false, missingItemName: mission.requiresItemId };
 }
+
+export function getIstiklalDistrict(z: number): string {
+  if (z < -175) return 'Taksim Meydanı';
+  if (z < -95) return 'Ağa Camii & Demirören';
+  if (z < -30) return 'Çiçek Pasajı & Balık Pazarı';
+  if (z < 25) return 'Galatasaray Meydanı';
+  if (z < 98) return 'Atlas Pasajı & St. Antuan';
+  if (z < 185) return 'Asmalımescit & Odakule';
+  if (z < 230) return 'Tünel Meydanı';
+  return 'Galata Kulesi Meydanı';
+}
+
